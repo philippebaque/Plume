@@ -60,9 +60,7 @@ Les instructions Gemini reproduisent fidèlement trois pratiques dédiées à un
 │           └── updater.rs             # Métadonnées (version, date, auteur) & vérification GitHub Releases
 ├── apps/
 │   ├── desktop/                       # Application Tauri 2 (macOS menu bar + Windows system tray)
-│   │   ├── index.html                 # Interface éditoriale (clair / sombre, Aide & À propos, mises à jour)
-│   │   ├── styles.css
-│   │   ├── app.js                     # IPC Tauri + mode aperçu navigateur (diff LCS)
+│   │   ├── ui/                        # Interface éditoriale isolée (index.html, styles.css, app.js)
 │   │   └── src-tauri/                 # Rust Tauri (tray.rs, selection.rs, lib.rs, Info.plist, icons/)
 │   └── extension/                     # Extension Chrome Manifest V3
 │       ├── manifest.json
