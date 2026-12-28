@@ -46,10 +46,10 @@ jobs:
         include:
           - os: macos-latest
             target: aarch64-apple-darwin
-            bundles: "dmg"
+            bundles: "--bundles dmg"
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            bundles: "msi,nsis"
+            bundles: "--bundles msi --bundles nsis"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -67,7 +67,7 @@ jobs:
         run: npm install -g @tauri-apps/cli@2
       - name: Build Plume Desktop
         working-directory: apps/desktop/src-tauri
-        run: tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+        run: tauri build --target ${{ matrix.target }} ${{ matrix.bundles }}
       - name: Upload desktop artifacts
         uses: actions/upload-artifact@v4
         with:
