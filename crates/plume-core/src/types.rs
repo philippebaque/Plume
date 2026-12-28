@@ -1,0 +1,268 @@
+use serde::{Deserialize, Serialize};
+
+/// Mode principal demandé à Plume.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskMode {
+    /// Correction stricte : orthographe, grammaire, conjugaison et typographie française,
+    /// sans modifier le style ni la structure des phrases.
+    #[default]
+    Strict,
+    /// Vérification de style / lourdeurs : signale répétitions, phrases trop longues et
+    /// tournures passives sans réécrire le texte, avec alternatives entre parenthèses.
+    StyleCheck,
+    /// Propose plusieurs reformulations selon les tons demandés.
+    Reformulate,
+}
+
+/// Format de balisage à préserver lors de la relecture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkupFormat {
+    #[default]
+    Auto,
+    Plain,
+    Markdown,
+    Latex,
+    Html,
+}
+
+/// Ton de reformulation disponible.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReformulationTone {
+    /// Plus clair, limpide et direct.
+    Clear,
+    /// Plus précis, exact et nuancé.
+    Precise,
+    /// Plus formel et soutenu.
+    Formal,
+    /// Plus professionnel et efficace.
+    Professional,
+    /// Plus familier, naturel et décontracté.
+    Familiar,
+    /// Plus technique, rigoureux et concis.
+    Technical,
+}
+
+impl ReformulationTone {
+    pub const ALL: [ReformulationTone; 6] = [
+        Self::Clear,
+        Self::Precise,
+        Self::Formal,
+        Self::Professional,
+        Self::Familiar,
+        Self::Technical,
+    ];
+
+    pub fn label_fr(self) -> &'static str {
+        match self {
+            Self::Clear => "Plus clair",
+            Self::Precise => "Plus précis",
+            Self::Formal => "Plus formel",
+            Self::Professional => "Professionnel",
+            Self::Familiar => "Familier",
+            Self::Technical => "Plus technique",
+        }
+    }
+
+    pub fn instruction_fr(self) -> &'static str {
+        match self {
+            Self::Clear => "Reformule pour rendre le texte plus clair, fluide, direct et immédiatement compréhensible, sans perdre d'information.",
+            Self::Precise => "Reformule pour rendre le texte plus précis, exact et nuancé, en remplaçant les termes vagues ou ambigus.",
+            Self::Formal => "Reformule dans un registre plus formel, soutenu et académique ou institutionnel, irréprochable sur la forme.",
+            Self::Professional => "Reformule dans un registre professionnel, courtois, structuré et orienté action, adapté aux échanges d'entreprise et aux courriels de travail.",
+            Self::Familiar => "Reformule dans un registre familier, chaleureux, naturel et décontracté (sans vulgarité), adapté à un message entre proches ou collègues proches.",
+            Self::Technical => "Reformule dans un registre plus technique, rigoureux et concis, avec une terminologie exacte et structurée.",
+        }
+    }
+}
+
+/// Catégorie d'une correction effectuée.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeCategory {
+    Orthographe,
+    Grammaire,
+    Conjugaison,
+    Ponctuation,
+    Typographie,
+    Repetition,
+    PhraseLongue,
+    VoixPassive,
+    Lourdeur,
+    Autre,
+}
+
+/// Une correction ou remarque individuelle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CorrectionItem {
+    pub original: String,
+    pub corrected: String,
+    pub category: ChangeCategory,
+    pub reason: String,
+}
+
+/// Une proposition de reformulation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReformulationItem {
+    pub tone: ReformulationTone,
+    pub label: String,
+    pub text: String,
+    pub summary: String,
+}
+
+/// Segment d'un diff mot-à-mot pour l'affichage dans l'interface.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DiffKind {
+    Equal,
+    Delete,
+    Insert,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiffSegment {
+    pub kind: DiffKind,
+    pub text: String,
+}
+
+/// Requête d'analyse envoyée à `plume-core`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProcessRequest {
+    pub text: String,
+    #[serde(default)]
+    pub mode: TaskMode,
+    #[serde(default)]
+    pub markup: MarkupFormat,
+    /// Active la règle de préservation du balisage (Markdown, LaTeX, HTML).
+    #[serde(default = "default_true")]
+    pub preserve_markup: bool,
+    /// Tons souhaités en mode `Reformulate` (par défaut : les 6 tons).
+    #[serde(default)]
+    pub tones: Vec<ReformulationTone>,
+    /// Modèle Gemini à utiliser (surcharge optionnelle de la config).
+    #[serde(default)]
+    pub model: Option<String>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// Résultat structuré retourné par Plume.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProcessResponse {
+    pub mode: TaskMode,
+    pub detected_markup: MarkupFormat,
+    pub original_text: String,
+    /// Texte corrigé (en mode `Strict`) ou texte original annoté entre parenthèses (en mode `StyleCheck`).
+    pub result_text: String,
+    /// Liste détaillée des corrections ou remarques de style.
+    pub changes: Vec<CorrectionItem>,
+    /// Propositions de reformulation (en mode `Reformulate`).
+    pub reformulations: Vec<ReformulationItem>,
+    /// Diff mot-à-mot entre `original_text` et `result_text`.
+    pub diff: Vec<DiffSegment>,
+    /// Avertissements non bloquants (ex. balise potentiellement modifiée).
+    pub warnings: Vec<String>,
+    /// Indique si le résultat provient de Gemini ou de la vérification typographique locale.
+    pub provider: String,
+}
+
+/// Configuration persistée de Plume.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlumeConfig {
+    #[serde(default)]
+    pub gemini_api_key: String,
+    #[serde(default = "default_model")]
+    pub model: String,
+    /// Raccourci global pour capturer et corriger la sélection (mode strict).
+    #[serde(default = "default_shortcut")]
+    pub shortcut: String,
+    /// Raccourci global pour vérifier le style / lourdeurs.
+    #[serde(default = "default_shortcut_style")]
+    pub shortcut_style: String,
+    /// Raccourci global pour reformuler la sélection.
+    #[serde(default = "default_shortcut_reformulate")]
+    pub shortcut_reformulate: String,
+    #[serde(default = "default_bridge_port")]
+    pub bridge_port: u16,
+    #[serde(default = "default_true")]
+    pub bridge_enabled: bool,
+    #[serde(default = "default_true")]
+    pub preserve_markup: bool,
+    #[serde(default)]
+    pub default_markup: MarkupFormat,
+    #[serde(default = "default_true")]
+    pub start_in_tray: bool,
+    /// Lancer Plume automatiquement à l'ouverture de session.
+    #[serde(default)]
+    pub launch_at_startup: bool,
+    /// Vérifier les mises à jour au lancement.
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
+}
+
+fn default_model() -> String {
+    "gemini-2.5-flash".to_string()
+}
+
+fn default_shortcut() -> String {
+    "CommandOrControl+Shift+E".to_string()
+}
+
+fn default_shortcut_style() -> String {
+    "CommandOrControl+Shift+Y".to_string()
+}
+
+fn default_shortcut_reformulate() -> String {
+    "CommandOrControl+Shift+R".to_string()
+}
+
+fn default_bridge_port() -> u16 {
+    47831
+}
+
+impl Default for PlumeConfig {
+    fn default() -> Self {
+        Self {
+            gemini_api_key: std::env::var("GEMINI_API_KEY").unwrap_or_default(),
+            model: default_model(),
+            shortcut: default_shortcut(),
+            shortcut_style: default_shortcut_style(),
+            shortcut_reformulate: default_shortcut_reformulate(),
+            bridge_port: default_bridge_port(),
+            bridge_enabled: true,
+            preserve_markup: true,
+            default_markup: MarkupFormat::Auto,
+            start_in_tray: true,
+            launch_at_startup: false,
+            auto_check_updates: true,
+        }
+    }
+}
+
+/// Informations sur l'application et la version.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppInfo {
+    pub name: String,
+    pub version: String,
+    pub release_date: String,
+    pub author: String,
+    pub repository_url: String,
+}
+
+/// Résultat de vérification de mise à jour.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateInfo {
+    pub current_version: String,
+    pub current_date: String,
+    pub latest_version: Option<String>,
+    pub release_date: Option<String>,
+    pub release_notes: Option<String>,
+    pub download_url: Option<String>,
+    pub release_url: String,
+    pub update_available: bool,
+    pub message: String,
+}

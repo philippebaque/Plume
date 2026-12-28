@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Plume — Correcteur &amp; reformulation française</title>
+  <meta name="description" content="Application de bureau Plume (Rust &amp; Tauri) pour corriger l'orthographe, la grammaire, la typographie française et reformuler vos textes avec Gemini." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='7' fill='%23FAF7F2' stroke='%23E3DCD0'/%3E%3Cg transform='translate(16 15.5) rotate(45)'%3E%3Cpath d='M-.5 8.5L-2.2 4.5-5.1.5-3.6-4.2H3.6L5.1.5 2.2 4.5.5 8.5Z' fill='%231C2229'/%3E%3Cpath d='M-3.8-5.1L-4.2-8.7H4.2L3.8-5.1Z' fill='%231C2229'/%3E%3Crect x='-.45' y='.4' width='.9' height='8.2' fill='%23FAF7F2'/%3E%3Ccircle cx='0' cy='0' r='1.45' fill='%23FAF7F2'/%3E%3Ccircle cx='0' cy='9.2' r='1.75' fill='%23C44D34'/%3E%3C/g%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- En-tête minimal -->
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 32 32" aria-hidden="true">
+          <rect x="1" y="1" width="30" height="30" rx="7" fill="var(--paper-card)" stroke="var(--line)" />
+          <g transform="translate(16 15.5) rotate(45)">
+            <path d="M-0.5 8.5 L-2.2 4.5 L-5.1 0.5 L-3.6 -4.2 L3.6 -4.2 L5.1 0.5 L2.2 4.5 L0.5 8.5 Z" fill="var(--ink)" />
+            <path d="M-3.8 -5.1 L-4.2 -8.7 L4.2 -8.7 L3.8 -5.1 Z" fill="var(--ink)" />
+            <rect x="-0.45" y="0.4" width="0.9" height="8.2" fill="var(--paper-card)" />
+            <circle cx="0" cy="0" r="1.45" fill="var(--paper-card)" />
+            <circle cx="0" cy="9.2" r="1.75" fill="var(--accent)" />
+          </g>
+        </svg>
+        <div class="brand-text">
+          <h1>Plume</h1>
+          <span id="status-subtitle" class="subtitle">Correction &amp; reformulation française</span>
+        </div>
+      </div>
+
+      <!-- Sélecteur de mode principal -->
+      <nav class="mode-switch" role="tablist" aria-label="Mode d'analyse">
+        <button id="mode-strict" class="mode-btn active" role="tab" aria-selected="true" data-mode="strict">
+          Correction stricte
+        </button>
+        <button id="mode-style" class="mode-btn" role="tab" aria-selected="false" data-mode="style_check">
+          Style &amp; lourdeurs
+        </button>
+        <button id="mode-reformulate" class="mode-btn" role="tab" aria-selected="false" data-mode="reformulate">
+          Reformuler
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <span id="shortcut-hint" class="shortcut-badge" title="Raccourci global pour capturer le texte sélectionné">⌘⇧E</span>
+        <button id="btn-help" class="icon-btn" aria-label="Ouvrir l'aide et À propos" title="Aide &amp; À propos (F1)">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+            <line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+        </button>
+        <button id="btn-theme" class="icon-btn" aria-label="Basculer le thème clair/sombre" title="Thème clair / sombre">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+        <button id="btn-settings" class="icon-btn" aria-label="Ouvrir les réglages" title="Réglages (⌘/Ctrl+,)">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Bandeau de mise à jour disponible -->
+    <div id="update-banner" class="update-banner hidden" role="status">
+      <span id="update-banner-text">Une nouvelle version de Plume est disponible.</span>
+      <div class="update-banner-actions">
+        <button id="btn-download-update" class="primary-btn compact-btn">Télécharger et fermer</button>
+        <button id="btn-dismiss-update" class="ghost-btn">Plus tard</button>
+      </div>
+    </div>
+
+    <!-- Bandeau d'options contextuelles -->
+    <section class="options-bar" aria-label="Options de traitement">
+      <div class="options-group">
+        <label class="toggle-chip" for="chk-preserve-markup" title="Ne touche pas aux balises/commandes, corrige uniquement le texte visible.">
+          <input id="chk-preserve-markup" type="checkbox" checked />
+          <span>Préserver le balisage</span>
+        </label>
+        <select id="select-markup" class="compact-select" aria-label="Format de balisage">
+          <option value="auto">Auto</option>
+          <option value="plain">Texte brut</option>
+          <option value="markdown">Markdown</option>
+          <option value="latex">LaTeX</option>
+          <option value="html">HTML</option>
+        </select>
+        <span id="detected-badge" class="meta-pill hidden"></span>
+      </div>
+
+      <div id="tones-group" class="options-group hidden" aria-label="Tons de reformulation">
+        <label class="tone-chip"><input type="checkbox" value="clear" checked /><span>Plus clair</span></label>
+        <label class="tone-chip"><input type="checkbox" value="precise" checked /><span>Plus précis</span></label>
+        <label class="tone-chip"><input type="checkbox" value="formal" checked /><span>Plus formel</span></label>
+        <label class="tone-chip"><input type="checkbox" value="professional" checked /><span>Professionnel</span></label>
+        <label class="tone-chip"><input type="checkbox" value="familiar" checked /><span>Familier</span></label>
+        <label class="tone-chip"><input type="checkbox" value="technical" checked /><span>Plus technique</span></label>
+      </div>
+
+      <p id="mode-description" class="mode-caption">
+        Corrige uniquement l’orthographe, la grammaire, la conjugaison et la typographie française sans modifier votre style.
+      </p>
+    </section>
+
+    <!-- Espace de travail principal -->
+    <main class="workspace">
+      <!-- Volet source -->
+      <section class="pane pane-source">
+        <div class="pane-header">
+          <span class="pane-label">Texte original</span>
+          <div class="pane-tools">
+            <button id="btn-paste" class="ghost-btn" title="Coller le contenu du presse-papiers">Coller</button>
+            <button id="btn-sample" class="ghost-btn" title="Charger un exemple avec fautes et balisage">Exemple</button>
+            <button id="btn-clear" class="ghost-btn" title="Effacer le texte">Effacer</button>
+          </div>
+        </div>
+
+        <textarea
+          id="input-text"
+          class="editor-area"
+          placeholder="Saisissez, collez un texte ou utilisez un raccourci global pour capturer votre sélection…"
+          spellcheck="false"
+        ></textarea>
+
+        <div class="pane-footer">
+          <span id="input-stats" class="stats-text">0 mot · 0 caractère</span>
+          <div class="cta-group">
+            <button id="btn-local-typo" class="secondary-btn" title="Correction typographique instantanée hors-ligne (espaces insécables, guillemets)">
+              Typo locale
+            </button>
+            <button id="btn-run" class="primary-btn">
+              <span class="btn-spinner hidden" aria-hidden="true"></span>
+              <span id="btn-run-label">Corriger</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Volet résultat -->
+      <section class="pane pane-result">
+        <div class="pane-header">
+          <div class="result-tabs" role="tablist" aria-label="Affichage du résultat">
+            <button class="res-tab active" data-tab="output" role="tab" aria-selected="true">Résultat</button>
+            <button class="res-tab" data-tab="diff" role="tab" aria-selected="false">Diff</button>
+            <button class="res-tab" data-tab="changes" role="tab" aria-selected="false">
+              Corrections <span id="changes-count" class="count-pill">0</span>
+            </button>
+            <button class="res-tab" data-tab="reformulations" role="tab" aria-selected="false">
+              Reformulations <span id="reforms-count" class="count-pill">0</span>
+            </button>
+          </div>
+          <span id="provider-badge" class="meta-pill hidden"></span>
+        </div>
+
+        <div id="warning-banner" class="banner banner-warning hidden" role="status"></div>
+        <div id="error-banner" class="banner banner-error hidden" role="alert"></div>
+
+        <div class="result-body">
+          <div id="tab-output" class="tab-panel active">
+            <div id="output-empty" class="empty-state">
+              <p class="empty-title">Prêt à relire votre texte</p>
+              <p class="empty-desc">
+                Choisissez un mode, ou sélectionnez du texte dans n’importe quelle application puis appuyez sur le raccourci global.
+              </p>
+            </div>
+            <div id="output-text" class="result-prose hidden" contenteditable="false"></div>
+          </div>
+
+          <div id="tab-diff" class="tab-panel">
+            <div id="diff-view" class="result-prose diff-view"></div>
+          </div>
+
+          <div id="tab-changes" class="tab-panel">
+            <div id="changes-list" class="items-list"></div>
+          </div>
+
+          <div id="tab-reformulations" class="tab-panel">
+            <div id="reforms-list" class="items-list"></div>
+          </div>
+        </div>
+
+        <div class="pane-footer">
+          <span id="result-stats" class="stats-text">En attente</span>
+          <div class="cta-group">
+            <button id="btn-copy" class="secondary-btn" disabled>Copier</button>
+            <button id="btn-replace" class="primary-btn" disabled title="Coller le résultat à la place du texte sélectionné dans l'application d'origine">
+              Remplacer la sélection
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Pied de page discret : version, date et auteur -->
+    <footer class="app-footer">
+      <span id="footer-version">Plume v0.2.0 · 2026-12-28</span>
+      <span class="footer-sep" aria-hidden="true">·</span>
+      <span id="footer-author">Philippe BAQUE - philippe@baque.fr</span>
+      <button id="btn-footer-updates" class="footer-link" type="button">Vérifier les mises à jour</button>
+    </footer>
+  </div>
+
+  <!-- Tiroir de réglages -->
+  <div id="settings-backdrop" class="modal-backdrop hidden" aria-hidden="true">
+    <aside class="settings-drawer" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="drawer-header">
+        <h2 id="settings-title">Réglages Plume</h2>
+        <button id="btn-close-settings" class="icon-btn" aria-label="Fermer les réglages">✕</button>
+      </div>
+
+      <form id="settings-form" class="drawer-body">
+        <div class="field">
+          <label for="cfg-api-key">Clé API Gemini</label>
+          <input id="cfg-api-key" type="password" placeholder="AIza…" autocomplete="off" />
+          <small id="cfg-key-status" class="field-hint">Stockée localement dans votre dossier de configuration (0600).</small>
+        </div>
+
+        <div class="field">
+          <label for="cfg-model">Modèle Gemini</label>
+          <select id="cfg-model">
+            <option value="gemini-2.5-flash">gemini-2.5-flash (rapide, recommandé)</option>
+            <option value="gemini-2.5-pro">gemini-2.5-pro (relecture approfondie)</option>
+            <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+          </select>
+        </div>
+
+        <div class="section-divider">Raccourcis globaux (macOS / Windows)</div>
+
+        <div class="field">
+          <label for="cfg-shortcut">Correction stricte de la sélection</label>
+          <input id="cfg-shortcut" type="text" value="CommandOrControl+Shift+E" />
+        </div>
+
+        <div class="field">
+          <label for="cfg-shortcut-style">Vérification de style / lourdeurs</label>
+          <input id="cfg-shortcut-style" type="text" value="CommandOrControl+Shift+Y" />
+        </div>
+
+        <div class="field">
+          <label for="cfg-shortcut-reformulate">Reformuler la sélection</label>
+          <input id="cfg-shortcut-reformulate" type="text" value="CommandOrControl+Shift+R" />
+          <small class="field-hint">Ré-enregistrés automatiquement à l’enregistrement des réglages.</small>
+        </div>
+
+        <div class="section-divider">Système &amp; intégrations</div>
+
+        <div class="field-row">
+          <label class="checkbox-label" for="cfg-launch-startup">
+            <input id="cfg-launch-startup" type="checkbox" />
+            <span>Lancer Plume automatiquement au démarrage de la session</span>
+          </label>
+        </div>
+
+        <div class="field-row">
+          <label class="checkbox-label" for="cfg-auto-updates">
+            <input id="cfg-auto-updates" type="checkbox" checked />
+            <span>Vérifier automatiquement les mises à jour au lancement</span>
+          </label>
+        </div>
+
+        <div class="field-row">
+          <label class="checkbox-label" for="cfg-bridge-enabled">
+            <input id="cfg-bridge-enabled" type="checkbox" checked />
+            <span>Activer le pont local pour l’extension Chrome</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label for="cfg-bridge-port">Port du pont local (127.0.0.1)</label>
+          <input id="cfg-bridge-port" type="number" min="1024" max="65535" value="47831" />
+        </div>
+
+        <div class="update-box">
+          <div class="update-box-row">
+            <span id="settings-update-status" class="field-hint">Version actuelle : v0.2.0 (2026-12-28)</span>
+            <button id="btn-settings-check-update" type="button" class="secondary-btn compact-btn">Vérifier</button>
+          </div>
+        </div>
+
+        <div class="info-note">
+          <strong>macOS :</strong> pour capturer et remplacer le texte sélectionné dans les autres apps, autorisez Plume dans
+          <em>Réglages Système → Confidentialité et sécurité → Accessibilité</em>.
+        </div>
+
+        <div class="drawer-footer">
+          <span id="settings-saved-msg" class="saved-msg hidden">Réglages enregistrés</span>
+          <button type="submit" class="primary-btn">Enregistrer</button>
+        </div>
+      </form>
+    </aside>
+  </div>
+
+  <!-- Tiroir Aide & À propos -->
+  <div id="help-backdrop" class="modal-backdrop hidden" aria-hidden="true">
+    <aside class="settings-drawer" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="drawer-header">
+        <h2 id="help-title">Aide &amp; À propos</h2>
+        <button id="btn-close-help" class="icon-btn" aria-label="Fermer l'aide">✕</button>
+      </div>
+
+      <div class="drawer-body help-body">
+        <section class="help-section">
+          <h3>Objectif</h3>
+          <p>
+            <strong>Plume</strong> est un assistant de relecture et de reformulation en français conçu pour nettoyer vos textes
+            sans dénaturer votre style. Il fonctionne depuis la <strong>barre des menus macOS</strong>, la
+            <strong>zone de notification Windows</strong> et l’<strong>extension Chrome</strong>.
+          </p>
+        </section>
+
+        <section class="help-section">
+          <h3>Comment l’utiliser</h3>
+          <ul class="help-list">
+            <li><strong>Correction stricte :</strong> corrige uniquement l’orthographe, la grammaire, la conjugaison et la typographie française (espaces insécables, guillemets, majuscules) et liste chaque correction.</li>
+            <li><strong>Préserver le balisage :</strong> actif par défaut pour Markdown, LaTeX et HTML afin de ne corriger que le texte visible sans altérer les balises ni les commandes.</li>
+            <li><strong>Style &amp; lourdeurs :</strong> signale les répétitions, phrases trop longues et tournures passives sans réécrire le texte, avec suggestions entre parenthèses.</li>
+            <li><strong>Reformuler :</strong> propose jusqu’à 6 registres au choix (<em>Plus clair</em>, <em>Plus précis</em>, <em>Plus formel</em>, <em>Professionnel</em>, <em>Familier</em>, <em>Plus technique</em>).</li>
+            <li><strong>Typo locale :</strong> vérifie instantanément hors-ligne les espaces insécables, les guillemets français et les virgules.</li>
+          </ul>
+        </section>
+
+        <section class="help-section">
+          <h3>Raccourcis clavier</h3>
+          <div class="shortcut-grid">
+            <span>Correction stricte (global)</span><kbd id="help-sc-strict">⌘/Ctrl+⇧+E</kbd>
+            <span>Style &amp; lourdeurs (global)</span><kbd id="help-sc-style">⌘/Ctrl+⇧+Y</kbd>
+            <span>Reformuler (global)</span><kbd id="help-sc-reform">⌘/Ctrl+⇧+R</kbd>
+            <span>Lancer l’analyse</span><kbd>⌘/Ctrl+Entrée</kbd>
+            <span>Changer de mode</span><kbd>⌘/Ctrl+1 / 2 / 3</kbd>
+            <span>Ouvrir les réglages</span><kbd>⌘/Ctrl+,</kbd>
+            <span>Ouvrir cette aide</span><kbd>F1</kbd>
+            <span>Fermer un panneau</span><kbd>Échap</kbd>
+          </div>
+        </section>
+
+        <section class="help-section">
+          <h3>Extension Chrome</h3>
+          <p>
+            Dans Chrome, chargez le dossier <code>apps/extension/</code> via <code>chrome://extensions</code> (mode développeur).
+            Sélectionnez un texte puis cliquez sur la pastille <strong>Plume</strong>, faites un clic droit ou appuyez sur <code>Alt+Shift+P</code>.
+          </p>
+        </section>
+
+        <section class="help-section about-card">
+          <div class="about-row">
+            <strong>Version</strong>
+            <span id="about-version">v0.2.0</span>
+          </div>
+          <div class="about-row">
+            <strong>Date de version</strong>
+            <span id="about-date">2026-12-28</span>
+          </div>
+          <div class="about-row">
+            <strong>Auteur</strong>
+            <span id="about-author">Philippe BAQUE - philippe@baque.fr</span>
+          </div>
+          <div class="about-update-actions">
+            <button id="btn-help-check-update" type="button" class="secondary-btn compact-btn">Vérifier les mises à jour</button>
+            <button id="btn-help-download-update" type="button" class="primary-btn compact-btn hidden">Télécharger et fermer</button>
+          </div>
+          <p id="help-update-status" class="field-hint"></p>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

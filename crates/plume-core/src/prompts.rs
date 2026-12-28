@@ -1,0 +1,177 @@
+use serde_json::{json, Value};
+
+use crate::types::{MarkupFormat, ReformulationTone, TaskMode};
+
+/// Prompt exact de correction stricte demandé par l'utilisateur.
+pub const STRICT_CORRECTION_PROMPT: &str =
+    "Corrige uniquement l'orthographe, la grammaire, la conjugaison et la typographie française \
+(espaces insécables, guillemets, majuscules) sans modifier mon style ni la structure de mes phrases. \
+Liste ensuite les corrections effectuées.";
+
+/// Prompt exact de préservation du balisage (Markdown, LaTeX, HTML).
+pub const MARKUP_PRESERVATION_PROMPT: &str =
+    "Ne touche pas aux balises/commandes, corrige uniquement le texte visible.";
+
+/// Prompt exact de vérification de style / lourdeurs.
+pub const STYLE_CHECK_PROMPT: &str =
+    "Signale les répétitions, les phrases trop longues ou les tournures passives sans réécrire le texte, \
+et propose des alternatives entre parenthèses.";
+
+/// Construit les instructions système Gemini pour un mode et un format de balisage donnés.
+pub fn build_system_instruction(
+    mode: TaskMode,
+    effective_markup: MarkupFormat,
+    preserve_markup: bool,
+    tones: &[ReformulationTone],
+) -> String {
+    let mut parts = Vec::new();
+
+    parts.push(
+        "Tu es Plume, un correcteur professionnel et exigeant de langue française.".to_string(),
+    );
+
+    match mode {
+        TaskMode::Strict => {
+            parts.push(STRICT_CORRECTION_PROMPT.to_string());
+            parts.push(
+                "Applique la typographie française soignée : espace fine insécable (\\u202F) avant \
+';', '!', '?' et espace insécable (\\u00A0) avant ':', guillemets français «\\u00A0…\\u00A0» \
+au lieu des guillemets droits quand ils encadrent du texte français (sans toucher aux attributs de code \
+ni au balisage), apostrophe typographique si pertinent, majuscules accentuées (É, À, Ç, etc.)."
+                    .to_string(),
+            );
+            parts.push(
+                "Renseigne `result_text` avec le texte corrigé et `changes` avec la liste exhaustive \
+et concise des corrections effectuées (catégories autorisées : orthographe, grammaire, conjugaison, \
+ponctuation, typographie, autre). Si le texte est déjà parfait, retourne-le inchangé avec `changes: []`."
+                    .to_string(),
+            );
+        }
+        TaskMode::StyleCheck => {
+            parts.push(STYLE_CHECK_PROMPT.to_string());
+            parts.push(
+                "IMPORTANT : ne réécris pas les phrases de l'auteur. Dans `result_text`, conserve \
+le texte original et insère uniquement, juste après chaque passage concerné, une suggestion brève \
+entre parenthèses (ex. « [passage] (suggestion : …) »). Dans `changes`, liste chaque signalement \
+avec sa catégorie exacte (repetition, phrase_longue, voix_passive, lourdeur), le fragment original, \
+l'alternative proposée dans `corrected`, et une explication courte dans `reason`."
+                    .to_string(),
+            );
+        }
+        TaskMode::Reformulate => {
+            let selected_tones = if tones.is_empty() {
+                &ReformulationTone::ALL[..]
+            } else {
+                tones
+            };
+            parts.push(
+                "Propose une version corrigée orthographiquement et grammaticalement dans `result_text` \
+(en appliquant la correction stricte sans réécrire le style), puis propose dans `reformulations` \
+une reformulation fidèle au sens pour chacun des registres demandés :"
+                    .to_string(),
+            );
+            for tone in selected_tones {
+                parts.push(format!("- `{}` ({}) : {}", serde_tone(*tone), tone.label_fr(), tone.instruction_fr()));
+            }
+            parts.push(
+                "Respecte la typographie française (espaces insécables, guillemets «\\u00A0…\\u00A0», \
+majuscules accentuées). Pour chaque reformulation, fournis `tone`, `label`, `text` et un `summary` \
+d'une ligne expliquant l'amélioration apportée."
+                    .to_string(),
+            );
+        }
+    }
+
+    if preserve_markup {
+        let format_hint = match effective_markup {
+            MarkupFormat::Markdown => " Le texte contient du Markdown (titres, liens, blocs de code, backticks, listes).",
+            MarkupFormat::Latex => " Le texte contient du LaTeX (commandes \\..., environnements \\begin{...}/\\end{...}, formules $...$).",
+            MarkupFormat::Html => " Le texte contient du HTML (balises <...>, attributs, entités).",
+            MarkupFormat::Auto => " Si le texte contient du Markdown, du LaTeX ou du HTML, préserve-le intégralement.",
+            MarkupFormat::Plain => "",
+        };
+        if effective_markup != MarkupFormat::Plain {
+            parts.push(format!("{}{}", MARKUP_PRESERVATION_PROMPT, format_hint));
+        }
+    }
+
+    parts.push(
+        "Réponds strictement en JSON valide conforme au schéma fourni, sans texte supplémentaire ni bloc Markdown autour."
+            .to_string(),
+    );
+
+    parts.join("\n\n")
+}
+
+fn serde_tone(tone: ReformulationTone) -> &'static str {
+    match tone {
+        ReformulationTone::Clear => "clear",
+        ReformulationTone::Precise => "precise",
+        ReformulationTone::Formal => "formal",
+        ReformulationTone::Professional => "professional",
+        ReformulationTone::Familiar => "familiar",
+        ReformulationTone::Technical => "technical",
+    }
+}
+
+/// Schéma JSON Gemini garantissant une sortie structurée fiable.
+pub fn build_response_schema(mode: TaskMode) -> Value {
+    let change_item = json!({
+        "type": "OBJECT",
+        "properties": {
+            "original": { "type": "STRING" },
+            "corrected": { "type": "STRING" },
+            "category": {
+                "type": "STRING",
+                "enum": [
+                    "orthographe",
+                    "grammaire",
+                    "conjugaison",
+                    "ponctuation",
+                    "typographie",
+                    "repetition",
+                    "phrase_longue",
+                    "voix_passive",
+                    "lourdeur",
+                    "autre"
+                ]
+            },
+            "reason": { "type": "STRING" }
+        },
+        "required": ["original", "corrected", "category", "reason"]
+    });
+
+    let reformulation_item = json!({
+        "type": "OBJECT",
+        "properties": {
+            "tone": {
+                "type": "STRING",
+                "enum": ["clear", "precise", "formal", "professional", "familiar", "technical"]
+            },
+            "label": { "type": "STRING" },
+            "text": { "type": "STRING" },
+            "summary": { "type": "STRING" }
+        },
+        "required": ["tone", "label", "text", "summary"]
+    });
+
+    match mode {
+        TaskMode::Reformulate => json!({
+            "type": "OBJECT",
+            "properties": {
+                "result_text": { "type": "STRING" },
+                "changes": { "type": "ARRAY", "items": change_item },
+                "reformulations": { "type": "ARRAY", "items": reformulation_item }
+            },
+            "required": ["result_text", "reformulations"]
+        }),
+        TaskMode::Strict | TaskMode::StyleCheck => json!({
+            "type": "OBJECT",
+            "properties": {
+                "result_text": { "type": "STRING" },
+                "changes": { "type": "ARRAY", "items": change_item }
+            },
+            "required": ["result_text", "changes"]
+        }),
+    }
+}

@@ -1,0 +1,882 @@
+(() => {
+  const isTauri = Boolean(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
+  const invoke = isTauri ? window.__TAURI__.core.invoke : null;
+  const listen = window.__TAURI__ && window.__TAURI__.event ? window.__TAURI__.event.listen : null;
+
+  const APP_FALLBACK_INFO = {
+    name: "Plume",
+    version: "0.2.0",
+    release_date: "2026-12-28",
+    author: "Philippe BAQUE - philippe@baque.fr",
+    repository_url: "https://github.com/philippebaque/writing",
+  };
+
+  const MODE_META = {
+    strict: {
+      label: "Corriger",
+      caption:
+        "Corrige uniquement l’orthographe, la grammaire, la conjugaison et la typographie française sans modifier votre style.",
+    },
+    style_check: {
+      label: "Analyser le style",
+      caption:
+        "Signale les répétitions, phrases trop longues et tournures passives sans réécrire le texte, avec suggestions entre parenthèses.",
+    },
+    reformulate: {
+      label: "Reformuler",
+      caption:
+        "Propose des versions plus claires, précises, formelles, professionnelles, familières ou techniques en préservant le balisage.",
+    },
+  };
+
+  const CATEGORY_LABELS = {
+    orthographe: "Orthographe",
+    grammaire: "Grammaire",
+    conjugaison: "Conjugaison",
+    ponctuation: "Ponctuation",
+    typographie: "Typographie",
+    repetition: "Répétition",
+    phrase_longue: "Phrase longue",
+    voix_passive: "Voix passive",
+    lourdeur: "Lourdeur",
+    autre: "Autre",
+  };
+
+  const SAMPLE_TEXT = `Bonjour tout le monde ! Voici un rapide "point d'avancement" sur la mise en place de notre nouvelle architecture: les tests ont été lancés par l'équipe hier soir, et les résultat sont tres encourageant,mais il reste encore quelque détails a régler.
+
+Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit être exécutée avant de pousser les modifications. Pour les rapports **LaTeX**, la formule $\\frac{a}{b}$ reste intacte.`;
+
+  let currentMode = "strict";
+  let lastResponse = null;
+  let toastTimer = null;
+  let pendingUpdateUrl = null;
+  let appInfo = { ...APP_FALLBACK_INFO };
+
+  // DOM refs
+  const el = {
+    input: document.getElementById("input-text"),
+    inputStats: document.getElementById("input-stats"),
+    resultStats: document.getElementById("result-stats"),
+    outputEmpty: document.getElementById("output-empty"),
+    outputText: document.getElementById("output-text"),
+    diffView: document.getElementById("diff-view"),
+    changesList: document.getElementById("changes-list"),
+    reformsList: document.getElementById("reforms-list"),
+    changesCount: document.getElementById("changes-count"),
+    reformsCount: document.getElementById("reforms-count"),
+    detectedBadge: document.getElementById("detected-badge"),
+    providerBadge: document.getElementById("provider-badge"),
+    warningBanner: document.getElementById("warning-banner"),
+    errorBanner: document.getElementById("error-banner"),
+    modeCaption: document.getElementById("mode-description"),
+    tonesGroup: document.getElementById("tones-group"),
+    preserveMarkup: document.getElementById("chk-preserve-markup"),
+    selectMarkup: document.getElementById("select-markup"),
+    btnRun: document.getElementById("btn-run"),
+    btnRunLabel: document.getElementById("btn-run-label"),
+    spinner: document.querySelector(".btn-spinner"),
+    btnLocalTypo: document.getElementById("btn-local-typo"),
+    btnPaste: document.getElementById("btn-paste"),
+    btnSample: document.getElementById("btn-sample"),
+    btnClear: document.getElementById("btn-clear"),
+    btnCopy: document.getElementById("btn-copy"),
+    btnReplace: document.getElementById("btn-replace"),
+    btnTheme: document.getElementById("btn-theme"),
+    btnHelp: document.getElementById("btn-help"),
+    btnCloseHelp: document.getElementById("btn-close-help"),
+    helpBackdrop: document.getElementById("help-backdrop"),
+    btnSettings: document.getElementById("btn-settings"),
+    btnCloseSettings: document.getElementById("btn-close-settings"),
+    settingsBackdrop: document.getElementById("settings-backdrop"),
+    settingsForm: document.getElementById("settings-form"),
+    cfgApiKey: document.getElementById("cfg-api-key"),
+    cfgKeyStatus: document.getElementById("cfg-key-status"),
+    cfgModel: document.getElementById("cfg-model"),
+    cfgShortcut: document.getElementById("cfg-shortcut"),
+    cfgShortcutStyle: document.getElementById("cfg-shortcut-style"),
+    cfgShortcutReformulate: document.getElementById("cfg-shortcut-reformulate"),
+    cfgLaunchStartup: document.getElementById("cfg-launch-startup"),
+    cfgAutoUpdates: document.getElementById("cfg-auto-updates"),
+    cfgBridgeEnabled: document.getElementById("cfg-bridge-enabled"),
+    cfgBridgePort: document.getElementById("cfg-bridge-port"),
+    settingsSavedMsg: document.getElementById("settings-saved-msg"),
+    settingsUpdateStatus: document.getElementById("settings-update-status"),
+    btnSettingsCheckUpdate: document.getElementById("btn-settings-check-update"),
+    shortcutHint: document.getElementById("shortcut-hint"),
+    statusSubtitle: document.getElementById("status-subtitle"),
+    footerVersion: document.getElementById("footer-version"),
+    footerAuthor: document.getElementById("footer-author"),
+    btnFooterUpdates: document.getElementById("btn-footer-updates"),
+    aboutVersion: document.getElementById("about-version"),
+    aboutDate: document.getElementById("about-date"),
+    aboutAuthor: document.getElementById("about-author"),
+    helpScStrict: document.getElementById("help-sc-strict"),
+    helpScStyle: document.getElementById("help-sc-style"),
+    helpScReform: document.getElementById("help-sc-reform"),
+    btnHelpCheckUpdate: document.getElementById("btn-help-check-update"),
+    btnHelpDownloadUpdate: document.getElementById("btn-help-download-update"),
+    helpUpdateStatus: document.getElementById("help-update-status"),
+    updateBanner: document.getElementById("update-banner"),
+    updateBannerText: document.getElementById("update-banner-text"),
+    btnDownloadUpdate: document.getElementById("btn-download-update"),
+    btnDismissUpdate: document.getElementById("btn-dismiss-update"),
+    toast: document.getElementById("toast"),
+  };
+
+  function showToast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.toast.classList.add("hidden"), 2400);
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function formatShortcutDisplay(raw) {
+    const isMac = /Mac|iPhone|iPad/i.test(navigator.platform);
+    return (raw || "")
+      .replace("CommandOrControl", isMac ? "⌘" : "Ctrl")
+      .replace("Shift", isMac ? "⇧" : "Shift")
+      .replace(/\+/g, isMac ? "" : "+");
+  }
+
+  function applyAppInfo(info) {
+    appInfo = info;
+    el.footerVersion.textContent = `${info.name} v${info.version} · ${info.release_date}`;
+    el.footerAuthor.textContent = info.author;
+    el.aboutVersion.textContent = `v${info.version}`;
+    el.aboutDate.textContent = info.release_date;
+    el.aboutAuthor.textContent = info.author;
+    el.settingsUpdateStatus.textContent = `Version actuelle : v${info.version} (${info.release_date})`;
+  }
+
+  function detectMarkupClient(text) {
+    if (/\\(documentclass|usepackage|begin|end|section|subsection|textbf|textit|emph|cite|ref|frac)\b|\$\$[\s\S]+?\$\$/.test(text)) {
+      return "latex";
+    }
+    if (/<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^<>]*)?\/?>/.test(text)) {
+      return "html";
+    }
+    if (/(^```|^#{1,6}\s+|\[[^\]]+\]\([^)]+\)|`[^`]+`|\*\*[^*]+\*\*)/m.test(text)) {
+      return "markdown";
+    }
+    return "plain";
+  }
+
+  function updateInputStats() {
+    const text = el.input.value;
+    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+    const chars = text.length;
+    el.inputStats.textContent = `${words} mot${words > 1 ? "s" : ""} · ${chars} caractère${chars > 1 ? "s" : ""}`;
+
+    const detected = el.selectMarkup.value === "auto" ? detectMarkupClient(text) : el.selectMarkup.value;
+    if (text.trim() && detected !== "plain") {
+      el.detectedBadge.textContent = `Balisage : ${detected.toUpperCase()}`;
+      el.detectedBadge.classList.remove("hidden");
+    } else {
+      el.detectedBadge.classList.add("hidden");
+    }
+  }
+
+  function setMode(mode) {
+    currentMode = mode;
+    document.querySelectorAll(".mode-btn").forEach((btn) => {
+      const active = btn.dataset.mode === mode;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+    const meta = MODE_META[mode];
+    el.btnRunLabel.textContent = meta.label;
+    el.modeCaption.textContent = meta.caption;
+    el.tonesGroup.classList.toggle("hidden", mode !== "reformulate");
+  }
+
+  function setResultTab(tabId) {
+    document.querySelectorAll(".res-tab").forEach((btn) => {
+      const active = btn.dataset.tab === tabId;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+      panel.classList.toggle("active", panel.id === `tab-${tabId}`);
+    });
+  }
+
+  function setLoading(loading) {
+    el.btnRun.disabled = loading;
+    el.btnLocalTypo.disabled = loading;
+    el.spinner.classList.toggle("hidden", !loading);
+  }
+
+  function clearBanners() {
+    el.warningBanner.classList.add("hidden");
+    el.errorBanner.classList.add("hidden");
+    el.warningBanner.textContent = "";
+    el.errorBanner.textContent = "";
+  }
+
+  function renderStyleTextWithHighlights(text) {
+    const escaped = escapeHtml(text);
+    return escaped.replace(/\(([^()\n]{3,160})\)/g, '<span class="style-note-inline">($1)</span>');
+  }
+
+  function renderResponse(resp) {
+    lastResponse = resp;
+    clearBanners();
+
+    if (resp.warnings && resp.warnings.length > 0) {
+      el.warningBanner.textContent = resp.warnings.join(" ");
+      el.warningBanner.classList.remove("hidden");
+    }
+
+    el.providerBadge.textContent = resp.provider || "gemini";
+    el.providerBadge.classList.remove("hidden");
+
+    el.outputEmpty.classList.add("hidden");
+    el.outputText.classList.remove("hidden");
+
+    if (resp.mode === "style_check") {
+      el.outputText.innerHTML = renderStyleTextWithHighlights(resp.result_text);
+    } else {
+      el.outputText.textContent = resp.result_text;
+    }
+
+    // Diff
+    el.diffView.innerHTML = (resp.diff || [])
+      .map((seg) => {
+        const txt = escapeHtml(seg.text);
+        if (seg.kind === "delete") return `<span class="diff-del">${txt}</span>`;
+        if (seg.kind === "insert") return `<span class="diff-ins">${txt}</span>`;
+        return txt;
+      })
+      .join("");
+
+    // Changes
+    const changes = resp.changes || [];
+    el.changesCount.textContent = String(changes.length);
+    if (changes.length === 0) {
+      el.changesList.innerHTML =
+        '<div class="empty-state"><p class="empty-title">Aucune anomalie détectée</p><p class="empty-desc">Le texte semble propre pour ce mode.</p></div>';
+    } else {
+      el.changesList.innerHTML = changes
+        .map((c) => {
+          const label = CATEGORY_LABELS[c.category] || c.category;
+          const badgeClass =
+            c.category === "typographie" || c.category === "ponctuation"
+              ? "cat-badge ok"
+              : ["repetition", "phrase_longue", "voix_passive", "lourdeur"].includes(c.category)
+              ? "cat-badge warn"
+              : "cat-badge";
+          return `
+            <article class="item-card">
+              <div class="item-head">
+                <span class="${badgeClass}">${escapeHtml(label)}</span>
+              </div>
+              <div class="item-diff">
+                <span class="diff-del">${escapeHtml(c.original)}</span>
+                <span aria-hidden="true">→</span>
+                <span class="diff-ins">${escapeHtml(c.corrected)}</span>
+              </div>
+              <p class="item-reason">${escapeHtml(c.reason)}</p>
+            </article>
+          `;
+        })
+        .join("");
+    }
+
+    // Reformulations
+    const reforms = resp.reformulations || [];
+    el.reformsCount.textContent = String(reforms.length);
+    if (reforms.length === 0) {
+      el.reformsList.innerHTML =
+        '<div class="empty-state"><p class="empty-title">Aucune reformulation</p><p class="empty-desc">Passez en mode « Reformuler » pour comparer les 6 tons.</p></div>';
+    } else {
+      el.reformsList.innerHTML = reforms
+        .map(
+          (r, idx) => `
+          <article class="item-card">
+            <div class="item-head">
+              <span class="cat-badge ok">${escapeHtml(r.label)}</span>
+              <span class="stats-text">${escapeHtml(r.summary || "")}</span>
+            </div>
+            <p class="reform-text">${escapeHtml(r.text)}</p>
+            <div class="reform-actions">
+              <button class="ghost-btn" data-copy-reform="${idx}">Copier</button>
+              <button class="ghost-btn" data-use-reform="${idx}">Utiliser comme résultat</button>
+            </div>
+          </article>
+        `
+        )
+        .join("");
+
+      el.reformsList.querySelectorAll("[data-copy-reform]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = reforms[Number(btn.dataset.copyReform)];
+          copyText(item.text);
+        });
+      });
+      el.reformsList.querySelectorAll("[data-use-reform]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = reforms[Number(btn.dataset.useReform)];
+          lastResponse.result_text = item.text;
+          el.outputText.textContent = item.text;
+          setResultTab("output");
+          showToast(`Version « ${item.label} » sélectionnée`);
+        });
+      });
+    }
+
+    el.btnCopy.disabled = false;
+    el.btnReplace.disabled = false;
+    el.resultStats.textContent = `${changes.length} modification${changes.length > 1 ? "s" : ""}${
+      reforms.length ? ` · ${reforms.length} reformulation${reforms.length > 1 ? "s" : ""}` : ""
+    }`;
+
+    if (resp.mode === "reformulate" && reforms.length > 0) {
+      setResultTab("reformulations");
+    } else if (resp.mode === "strict" && changes.length > 0) {
+      setResultTab("diff");
+    } else {
+      setResultTab("output");
+    }
+  }
+
+  function showError(msg) {
+    el.errorBanner.textContent = msg;
+    el.errorBanner.classList.remove("hidden");
+  }
+
+  function selectedTones() {
+    return Array.from(el.tonesGroup.querySelectorAll('input[type="checkbox"]:checked')).map(
+      (i) => i.value
+    );
+  }
+
+  // Fallback local typography in browser preview mode (mirrors crates/plume-core/src/typography.rs)
+  function localTypographyFallback(text) {
+    const changes = [];
+    const NBSP = "\u00A0";
+    const NNBSP = "\u202F";
+    const protectedRe = /(```[\s\S]*?```|`[^`\n]+`|\$\$[\s\S]*?\$\$|\$[^$\n]+\$|<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^<>]*)?\/?>|https?:\/\/\S+)/g;
+
+    const fixChunk = (chunk) => {
+      let out = chunk;
+      out = out.replace(/"([^"\n]{1,200})"/g, (m, inner) => {
+        const repl = `«${NBSP}${inner.trim()}${NBSP}»`;
+        changes.push({ original: m, corrected: repl, category: "typographie", reason: "Guillemets français avec espaces insécables" });
+        return repl;
+      });
+      out = out.replace(/([^\s\u00A0\u202F;!?]) ?([;!?])/g, (m, a, b) => {
+        const repl = `${a}${NNBSP}${b}`;
+        changes.push({ original: m, corrected: repl, category: "typographie", reason: "Espace fine insécable avant ponctuation haute" });
+        return repl;
+      });
+      out = out.replace(/([^\s\d\u00A0\u202F:]) ?(:)(?=\s|$)/g, (m, a, b) => {
+        const repl = `${a}${NBSP}${b}`;
+        changes.push({ original: m, corrected: repl, category: "typographie", reason: "Espace insécable avant les deux-points" });
+        return repl;
+      });
+      out = out.replace(/,([A-Za-zÀ-ÿ])/g, (m, a) => {
+        const repl = `, ${a}`;
+        changes.push({ original: m, corrected: repl, category: "ponctuation", reason: "Espace manquante après une virgule" });
+        return repl;
+      });
+      return out;
+    };
+
+    let out = "";
+    let lastIdx = 0;
+    for (const match of text.matchAll(protectedRe)) {
+      out += fixChunk(text.slice(lastIdx, match.index));
+      out += match[0];
+      lastIdx = match.index + match[0].length;
+    }
+    out += fixChunk(text.slice(lastIdx));
+
+    return {
+      mode: "strict",
+      detected_markup: detectMarkupClient(text),
+      original_text: text,
+      result_text: out,
+      changes,
+      reformulations: [],
+      diff: simpleDiff(text, out),
+      warnings: [],
+      provider: "local:typographie",
+    };
+  }
+
+  function simpleDiff(a, b) {
+    if (a === b) return [{ kind: "equal", text: a }];
+    const aw = a.split(/(\s+)/);
+    const bw = b.split(/(\s+)/);
+    const n = aw.length;
+    const m = bw.length;
+    const dp = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        dp[i][j] =
+          aw[i] === bw[j]
+            ? dp[i + 1][j + 1] + 1
+            : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    const res = [];
+    const push = (kind, text) => {
+      if (!text) return;
+      if (res.length && res[res.length - 1].kind === kind) {
+        res[res.length - 1].text += text;
+      } else {
+        res.push({ kind, text });
+      }
+    };
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (aw[i] === bw[j]) {
+        push("equal", aw[i]);
+        i++;
+        j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        push("delete", aw[i]);
+        i++;
+      } else {
+        push("insert", bw[j]);
+        j++;
+      }
+    }
+    while (i < n) push("delete", aw[i++]);
+    while (j < m) push("insert", bw[j++]);
+    return res;
+  }
+
+  async function runLocalTypography() {
+    const text = el.input.value;
+    if (!text.trim()) {
+      showError("Saisissez ou collez d’abord un texte à vérifier.");
+      return;
+    }
+    clearBanners();
+    setLoading(true);
+    try {
+      const resp = isTauri
+        ? await invoke("check_local_typography", {
+            text,
+            markup: el.selectMarkup.value,
+          })
+        : localTypographyFallback(text);
+      renderResponse(resp);
+    } catch (err) {
+      showError(String(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function runGemini() {
+    const text = el.input.value;
+    if (!text.trim()) {
+      showError("Saisissez ou collez d’abord un texte à corriger.");
+      return;
+    }
+    clearBanners();
+    setLoading(true);
+    try {
+      const request = {
+        text,
+        mode: currentMode,
+        markup: el.selectMarkup.value,
+        preserve_markup: el.preserveMarkup.checked,
+        tones: selectedTones(),
+      };
+      if (isTauri) {
+        const resp = await invoke("process_text", { request });
+        renderResponse(resp);
+      } else {
+        const bridgeResp = await fetch("http://127.0.0.1:47831/api/process", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(request),
+        });
+        if (!bridgeResp.ok) {
+          const data = await bridgeResp.json().catch(() => ({}));
+          throw new Error(
+            data.error ||
+              "Mode aperçu navigateur : lancez l'application Plume desktop ou utilisez « Typo locale »."
+          );
+        }
+        renderResponse(await bridgeResp.json());
+      }
+    } catch (err) {
+      showError(err && err.message ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function copyText(text) {
+    try {
+      if (isTauri) {
+        await invoke("write_clipboard_text", { text });
+      } else {
+        await navigator.clipboard.writeText(text);
+      }
+      showToast("Copié dans le presse-papiers");
+    } catch {
+      showToast("Copie impossible");
+    }
+  }
+
+  async function replaceSelection() {
+    if (!lastResponse) return;
+    if (isTauri) {
+      try {
+        await invoke("replace_selection_with_text", { text: lastResponse.result_text });
+        showToast("Sélection remplacée");
+      } catch (err) {
+        showError(String(err));
+      }
+    } else {
+      await copyText(lastResponse.result_text);
+    }
+  }
+
+  function showUpdateAvailable(info) {
+    pendingUpdateUrl = info.download_url || info.release_url;
+    el.updateBannerText.textContent = info.message || `Nouvelle version disponible : v${info.latest_version}`;
+    el.updateBanner.classList.remove("hidden");
+    el.settingsUpdateStatus.textContent = info.message;
+    el.helpUpdateStatus.textContent = info.message;
+    el.btnHelpDownloadUpdate.classList.remove("hidden");
+  }
+
+  async function performUpdateCheck(manual = true) {
+    el.helpUpdateStatus.textContent = "Vérification en cours…";
+    el.settingsUpdateStatus.textContent = "Vérification en cours…";
+    try {
+      let info;
+      if (isTauri) {
+        info = await invoke("check_update");
+      } else {
+        const resp = await fetch("https://api.github.com/repos/philippebaque/writing/releases/latest");
+        if (resp.status === 404) {
+          info = {
+            current_version: appInfo.version,
+            update_available: false,
+            release_url: "https://github.com/philippebaque/writing/releases",
+            message: `Vous utilisez v${appInfo.version} (aucune publication plus récente détectée sur GitHub).`,
+          };
+        } else if (!resp.ok) {
+          throw new Error(`Réponse GitHub (${resp.status}).`);
+        } else {
+          const rel = await resp.json();
+          const latest = String(rel.tag_name || "").replace(/^v/i, "");
+          const newer = compareSemver(appInfo.version, latest) > 0;
+          info = {
+            current_version: appInfo.version,
+            latest_version: latest,
+            download_url: rel.html_url,
+            release_url: rel.html_url,
+            update_available: newer,
+            message: newer
+              ? `Nouvelle version disponible : v${latest} (vous utilisez v${appInfo.version}).`
+              : `Plume est à jour (v${appInfo.version}).`,
+          };
+        }
+      }
+
+      if (info.update_available) {
+        showUpdateAvailable(info);
+      } else {
+        el.settingsUpdateStatus.textContent = info.message;
+        el.helpUpdateStatus.textContent = info.message;
+        el.btnHelpDownloadUpdate.classList.add("hidden");
+        if (manual) showToast(info.message);
+      }
+    } catch (err) {
+      const msg = `Vérification impossible : ${err?.message || err}`;
+      el.settingsUpdateStatus.textContent = msg;
+      el.helpUpdateStatus.textContent = msg;
+      if (manual) showToast("Impossible de contacter GitHub");
+    }
+  }
+
+  function compareSemver(cur, cand) {
+    const parse = (s) => s.replace(/^v/i, "").split(/[-+]/)[0].split(".").map((x) => parseInt(x, 10) || 0);
+    const a = parse(cur);
+    const b = parse(cand);
+    for (let i = 0; i < 3; i++) {
+      if ((b[i] || 0) !== (a[i] || 0)) return (b[i] || 0) - (a[i] || 0);
+    }
+    return 0;
+  }
+
+  async function triggerDownloadAndQuit() {
+    const url = pendingUpdateUrl || "https://github.com/philippebaque/writing/releases";
+    if (isTauri) {
+      try {
+        await invoke("download_update_and_quit", { url });
+      } catch (err) {
+        showError(String(err));
+      }
+    } else {
+      window.open(url, "_blank", "noopener");
+      showToast("Page de téléchargement ouverte");
+    }
+  }
+
+  async function loadSettings() {
+    if (!isTauri) {
+      el.statusSubtitle.textContent = "Aperçu navigateur (pont local si actif)";
+      applyAppInfo(APP_FALLBACK_INFO);
+      return;
+    }
+    try {
+      const [info, cfg] = await Promise.all([invoke("get_app_info"), invoke("get_config")]);
+      applyAppInfo(info);
+      el.cfgModel.value = cfg.model || "gemini-2.5-flash";
+      el.cfgShortcut.value = cfg.shortcut || "CommandOrControl+Shift+E";
+      el.cfgShortcutStyle.value = cfg.shortcut_style || "CommandOrControl+Shift+Y";
+      el.cfgShortcutReformulate.value = cfg.shortcut_reformulate || "CommandOrControl+Shift+R";
+      el.cfgLaunchStartup.checked = Boolean(cfg.launch_at_startup);
+      el.cfgAutoUpdates.checked = cfg.auto_check_updates !== false;
+      el.cfgBridgeEnabled.checked = Boolean(cfg.bridge_enabled);
+      el.cfgBridgePort.value = cfg.bridge_port || 47831;
+      el.preserveMarkup.checked = cfg.preserve_markup !== false;
+      el.selectMarkup.value = cfg.default_markup || "auto";
+      el.cfgKeyStatus.textContent = cfg.has_api_key
+        ? `Clé configurée (${cfg.api_key_masked}). Laissez vide pour la conserver.`
+        : "Aucune clé API Gemini configurée pour le moment.";
+
+      const scStrict = formatShortcutDisplay(el.cfgShortcut.value);
+      el.shortcutHint.textContent = scStrict;
+      el.helpScStrict.textContent = scStrict;
+      el.helpScStyle.textContent = formatShortcutDisplay(el.cfgShortcutStyle.value);
+      el.helpScReform.textContent = formatShortcutDisplay(el.cfgShortcutReformulate.value);
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  function openSettings() {
+    closeHelp();
+    el.settingsSavedMsg.classList.add("hidden");
+    el.cfgApiKey.value = "";
+    el.settingsBackdrop.classList.remove("hidden");
+    el.settingsBackdrop.setAttribute("aria-hidden", "false");
+  }
+
+  function closeSettings() {
+    el.settingsBackdrop.classList.add("hidden");
+    el.settingsBackdrop.setAttribute("aria-hidden", "true");
+  }
+
+  function openHelp() {
+    closeSettings();
+    el.helpBackdrop.classList.remove("hidden");
+    el.helpBackdrop.setAttribute("aria-hidden", "false");
+  }
+
+  function closeHelp() {
+    el.helpBackdrop.classList.add("hidden");
+    el.helpBackdrop.setAttribute("aria-hidden", "true");
+  }
+
+  // Event bindings
+  document.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setMode(btn.dataset.mode));
+  });
+  document.querySelectorAll(".res-tab").forEach((btn) => {
+    btn.addEventListener("click", () => setResultTab(btn.dataset.tab));
+  });
+
+  el.input.addEventListener("input", updateInputStats);
+  el.selectMarkup.addEventListener("change", updateInputStats);
+  el.btnRun.addEventListener("click", runGemini);
+  el.btnLocalTypo.addEventListener("click", runLocalTypography);
+
+  el.btnPaste.addEventListener("click", async () => {
+    try {
+      const txt = isTauri
+        ? await invoke("read_clipboard_text")
+        : await navigator.clipboard.readText();
+      el.input.value = txt;
+      updateInputStats();
+    } catch {
+      showToast("Presse-papiers inaccessible");
+    }
+  });
+
+  el.btnSample.addEventListener("click", () => {
+    el.input.value = SAMPLE_TEXT;
+    updateInputStats();
+    showToast("Exemple chargé");
+  });
+
+  el.btnClear.addEventListener("click", () => {
+    el.input.value = "";
+    updateInputStats();
+    clearBanners();
+    el.outputEmpty.classList.remove("hidden");
+    el.outputText.classList.add("hidden");
+    el.diffView.innerHTML = "";
+    el.changesList.innerHTML = "";
+    el.reformsList.innerHTML = "";
+    el.changesCount.textContent = "0";
+    el.reformsCount.textContent = "0";
+    el.providerBadge.classList.add("hidden");
+    el.btnCopy.disabled = true;
+    el.btnReplace.disabled = true;
+    el.resultStats.textContent = "En attente";
+    lastResponse = null;
+  });
+
+  el.btnCopy.addEventListener("click", () => {
+    if (lastResponse) copyText(lastResponse.result_text);
+  });
+  el.btnReplace.addEventListener("click", replaceSelection);
+
+  el.btnTheme.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("plume-theme", next);
+  });
+
+  el.btnSettings.addEventListener("click", openSettings);
+  el.btnCloseSettings.addEventListener("click", closeSettings);
+  el.settingsBackdrop.addEventListener("click", (e) => {
+    if (e.target === el.settingsBackdrop) closeSettings();
+  });
+
+  el.btnHelp.addEventListener("click", openHelp);
+  el.btnCloseHelp.addEventListener("click", closeHelp);
+  el.helpBackdrop.addEventListener("click", (e) => {
+    if (e.target === el.helpBackdrop) closeHelp();
+  });
+
+  el.btnFooterUpdates.addEventListener("click", () => {
+    openHelp();
+    performUpdateCheck(true);
+  });
+  el.btnSettingsCheckUpdate.addEventListener("click", () => performUpdateCheck(true));
+  el.btnHelpCheckUpdate.addEventListener("click", () => performUpdateCheck(true));
+  el.btnHelpDownloadUpdate.addEventListener("click", triggerDownloadAndQuit);
+  el.btnDownloadUpdate.addEventListener("click", triggerDownloadAndQuit);
+  el.btnDismissUpdate.addEventListener("click", () => el.updateBanner.classList.add("hidden"));
+
+  el.settingsForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!isTauri) {
+      showToast("Réglages actifs dans l’app desktop Plume");
+      return;
+    }
+    try {
+      await invoke("update_config", {
+        newApiKey: el.cfgApiKey.value.trim() || null,
+        model: el.cfgModel.value,
+        shortcut: el.cfgShortcut.value.trim(),
+        shortcutStyle: el.cfgShortcutStyle.value.trim(),
+        shortcutReformulate: el.cfgShortcutReformulate.value.trim(),
+        launchAtStartup: el.cfgLaunchStartup.checked,
+        autoCheckUpdates: el.cfgAutoUpdates.checked,
+        bridgeEnabled: el.cfgBridgeEnabled.checked,
+        bridgePort: Number(el.cfgBridgePort.value) || 47831,
+        preserveMarkup: el.preserveMarkup.checked,
+        defaultMarkup: el.selectMarkup.value,
+      });
+      await loadSettings();
+      el.settingsSavedMsg.classList.remove("hidden");
+      showToast("Réglages enregistrés");
+    } catch (err) {
+      showToast(`Erreur : ${err}`);
+    }
+  });
+
+  // Raccourcis internes de l'application
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeSettings();
+      closeHelp();
+      return;
+    }
+    if (e.key === "F1") {
+      e.preventDefault();
+      openHelp();
+      return;
+    }
+    if (e.metaKey || e.ctrlKey) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runGemini();
+      } else if (e.key === ",") {
+        e.preventDefault();
+        openSettings();
+      } else if (e.key === "1") {
+        e.preventDefault();
+        setMode("strict");
+      } else if (e.key === "2") {
+        e.preventDefault();
+        setMode("style_check");
+      } else if (e.key === "3") {
+        e.preventDefault();
+        setMode("reformulate");
+      }
+    }
+  });
+
+  // Événements natifs Tauri (barre des menus, raccourcis globaux, mises à jour)
+  if (listen) {
+    listen("plume://captured-selection", (event) => {
+      const payload = event.payload;
+      if (typeof payload === "string" && payload.trim()) {
+        el.input.value = payload;
+        updateInputStats();
+        runGemini();
+      } else if (payload && typeof payload === "object") {
+        if (payload.mode && MODE_META[payload.mode]) setMode(payload.mode);
+        if (payload.text && payload.text.trim()) {
+          el.input.value = payload.text;
+          updateInputStats();
+          runGemini();
+        }
+      }
+    });
+    listen("plume://quick-action", async (event) => {
+      const mode = event.payload;
+      if (MODE_META[mode]) setMode(mode);
+      try {
+        const clip = await invoke("read_clipboard_text");
+        if (clip && clip.trim()) {
+          el.input.value = clip;
+          updateInputStats();
+          runGemini();
+        }
+      } catch {
+        /* ignore */
+      }
+    });
+    listen("plume://open-settings", () => openSettings());
+    listen("plume://open-help", () => openHelp());
+    listen("plume://check-updates", () => {
+      openHelp();
+      performUpdateCheck(true);
+    });
+    listen("plume://update-available", (event) => {
+      if (event.payload) showUpdateAvailable(event.payload);
+    });
+  }
+
+  // Init thème & réglages
+  const savedTheme = localStorage.getItem("plume-theme");
+  if (savedTheme === "dark" || (!savedTheme && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+    document.documentElement.dataset.theme = "dark";
+  }
+  updateInputStats();
+  loadSettings();
+})();

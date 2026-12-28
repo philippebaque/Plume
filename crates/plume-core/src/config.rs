@@ -1,0 +1,46 @@
+use std::fs;
+use std::path::PathBuf;
+
+use crate::types::PlumeConfig;
+use crate::PlumeError;
+
+/// Retourne le chemin du fichier de configuration Plume.
+pub fn config_path() -> PathBuf {
+    let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
+    base.join("plume").join("config.json")
+}
+
+/// Charge la configuration depuis le disque (ou retourne les valeurs par défaut).
+pub fn load_config() -> PlumeConfig {
+    let path = config_path();
+    let mut cfg: PlumeConfig = fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+
+    if cfg.gemini_api_key.trim().is_empty() {
+        if let Ok(env_key) = std::env::var("GEMINI_API_KEY") {
+            cfg.gemini_api_key = env_key;
+        }
+    }
+    cfg
+}
+
+/// Enregistre la configuration sur le disque avec des permissions restrictives sous Unix.
+pub fn save_config(cfg: &PlumeConfig) -> Result<PathBuf, PlumeError> {
+    let path = config_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| PlumeError::Config(e.to_string()))?;
+    }
+    let json = serde_json::to_string_pretty(cfg)
+        .map_err(|e| PlumeError::Config(e.to_string()))?;
+    fs::write(&path, json).map_err(|e| PlumeError::Config(e.to_string()))?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+    }
+
+    Ok(path)
+}

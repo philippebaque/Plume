@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Plume</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="hdr">
+    <div class="brand">
+      <span class="dot"></span>
+      <strong>Plume</strong>
+    </div>
+    <button id="btn-options" class="link-btn">Options</button>
+  </header>
+
+  <div class="modes">
+    <button class="mode active" data-mode="strict">Strict</button>
+    <button class="mode" data-mode="style_check">Style</button>
+    <button class="mode" data-mode="reformulate">Reformuler</button>
+  </div>
+
+  <textarea id="input" placeholder="Collez ou saisissez votre texte français…"></textarea>
+
+  <div class="opts">
+    <label><input id="preserve-markup" type="checkbox" checked /> Préserver le balisage</label>
+    <div class="actions">
+      <button id="btn-typo" class="btn">Typo</button>
+      <button id="btn-run" class="btn primary">Corriger</button>
+    </div>
+  </div>
+
+  <div id="output-wrap" class="output-wrap hidden">
+    <div id="output" class="output"></div>
+    <div class="out-foot">
+      <span id="meta" class="meta"></span>
+      <button id="btn-copy" class="link-btn">Copier</button>
+    </div>
+  </div>
+
+  <div id="error" class="error hidden"></div>
+
+  <footer class="ext-foot">
+    <span>v0.2.0 · 2026-12-28</span>
+    <span>Philippe BAQUE - philippe@baque.fr</span>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

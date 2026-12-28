@@ -1,0 +1,175 @@
+pub mod config;
+pub mod diff;
+pub mod gemini;
+pub mod markup;
+pub mod prompts;
+pub mod server;
+pub mod typography;
+pub mod types;
+pub mod updater;
+
+use thiserror::Error;
+
+pub use config::{config_path, load_config, save_config};
+pub use diff::compute_word_diff;
+pub use gemini::GeminiClient;
+pub use markup::{detect_markup, resolve_markup, verify_markup_integrity};
+pub use prompts::{
+    build_response_schema, build_system_instruction, MARKUP_PRESERVATION_PROMPT,
+    STRICT_CORRECTION_PROMPT, STYLE_CHECK_PROMPT,
+};
+pub use server::{build_router, serve_bridge, BridgeState};
+pub use typography::{apply_french_typography, NARROW_NBSP, NBSP};
+pub use types::*;
+pub use updater::{
+    app_info, check_for_updates, is_newer_version, parse_semver, APP_AUTHOR, APP_NAME,
+    APP_RELEASE_DATE, APP_VERSION, GITHUB_RELEASES_URL, GITHUB_REPO_URL,
+};
+
+#[derive(Debug, Error)]
+pub enum PlumeError {
+    #[error("Aucun texte sélectionné ou saisi.")]
+    EmptyInput,
+    #[error("Aucune clé API Gemini configurée. Ajoutez-la dans les réglages de Plume ou via GEMINI_API_KEY.")]
+    MissingApiKey,
+    #[error("Erreur réseau : {0}")]
+    Network(String),
+    #[error("{0}")]
+    Api(String),
+    #[error("Réponse invalide : {0}")]
+    InvalidResponse(String),
+    #[error("Erreur de configuration : {0}")]
+    Config(String),
+}
+
+/// Exécute immédiatement une passe de typographie française locale (sans réseau ni clé API).
+pub fn process_local_typography(text: &str, requested_markup: MarkupFormat) -> ProcessResponse {
+    let detected = resolve_markup(text, requested_markup);
+    let (result_text, changes) = apply_french_typography(text, detected);
+    let warnings = verify_markup_integrity(text, &result_text, detected);
+    let diff = compute_word_diff(text, &result_text);
+
+    ProcessResponse {
+        mode: TaskMode::Strict,
+        detected_markup: detected,
+        original_text: text.to_string(),
+        result_text,
+        changes,
+        reformulations: Vec::new(),
+        diff,
+        warnings,
+        provider: "local:typographie".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exact_user_prompts_are_included() {
+        let strict = build_system_instruction(TaskMode::Strict, MarkupFormat::Latex, true, &[]);
+        assert!(strict.contains(STRICT_CORRECTION_PROMPT));
+        assert!(strict.contains(MARKUP_PRESERVATION_PROMPT));
+
+        let style = build_system_instruction(TaskMode::StyleCheck, MarkupFormat::Plain, true, &[]);
+        assert!(style.contains(STYLE_CHECK_PROMPT));
+        assert!(!style.contains(MARKUP_PRESERVATION_PROMPT));
+
+        let reform = build_system_instruction(
+            TaskMode::Reformulate,
+            MarkupFormat::Markdown,
+            true,
+            &[
+                ReformulationTone::Clear,
+                ReformulationTone::Professional,
+                ReformulationTone::Familiar,
+                ReformulationTone::Technical,
+            ],
+        );
+        assert!(reform.contains("Plus clair"));
+        assert!(reform.contains("Professionnel"));
+        assert!(reform.contains("Familier"));
+        assert!(reform.contains("Plus technique"));
+        assert!(reform.contains(MARKUP_PRESERVATION_PROMPT));
+    }
+
+    #[test]
+    fn semver_comparison_works_for_updates() {
+        assert_eq!(parse_semver("v0.2.0"), Some((0, 2, 0)));
+        assert_eq!(parse_semver("1.4.2-beta.1"), Some((1, 4, 2)));
+        assert!(is_newer_version("0.2.0", "v0.2.1"));
+        assert!(is_newer_version("0.2.0", "0.3.0"));
+        assert!(is_newer_version("0.2.0", "1.0.0"));
+        assert!(!is_newer_version("0.2.0", "0.2.0"));
+        assert!(!is_newer_version("0.2.0", "0.1.9"));
+        assert_eq!(app_info().author, "Philippe BAQUE - philippe@baque.fr");
+    }
+
+    #[test]
+    fn detects_markdown_latex_html_and_plain() {
+        assert_eq!(detect_markup("Bonjour tout le monde."), MarkupFormat::Plain);
+        assert_eq!(
+            detect_markup("# Titre\nUn **texte** avec `code`."),
+            MarkupFormat::Markdown
+        );
+        assert_eq!(
+            detect_markup(r"\section{Intro} Voici $\frac{a}{b}$."),
+            MarkupFormat::Latex
+        );
+        assert_eq!(
+            detect_markup("<p>Bonjour <strong>monde</strong></p>"),
+            MarkupFormat::Html
+        );
+    }
+
+    #[test]
+    fn french_typography_adds_nbsp_and_guillemets() {
+        let input = r#"Il a dit "bonjour"! Et ensuite: vraiment ? Oui,bien sûr."#;
+        let (out, changes) = apply_french_typography(input, MarkupFormat::Plain);
+        assert!(out.contains(&format!("«{NBSP}bonjour{NBSP}»")));
+        assert!(out.contains(&format!("»{NARROW_NBSP}!")));
+        assert!(out.contains(&format!("ensuite{NBSP}:")));
+        assert!(out.contains(&format!("vraiment{NARROW_NBSP}?")));
+        assert!(out.contains("Oui, bien sûr."));
+        assert!(!changes.is_empty());
+    }
+
+    #[test]
+    fn french_typography_preserves_markdown_latex_and_html() {
+        let md = "Voici \"test\"! Voir `a:b;c!` et [lien](https://example.com/a:b?x=1).";
+        let (out_md, _) = apply_french_typography(md, MarkupFormat::Markdown);
+        assert!(out_md.contains("`a:b;c!`"));
+        assert!(out_md.contains("https://example.com/a:b?x=1"));
+        assert!(out_md.contains(&format!("«{NBSP}test{NBSP}»")));
+
+        let latex = r#"Texte "ici"! \textbf{foo:bar} et $x=1; y=2$."#;
+        let (out_latex, _) = apply_french_typography(latex, MarkupFormat::Latex);
+        assert!(out_latex.contains(r"\textbf{foo:bar}"));
+        assert!(out_latex.contains("$x=1; y=2$"));
+        assert!(out_latex.contains(&format!("«{NBSP}ici{NBSP}»")));
+
+        let html = r#"<p class="lead">Bonjour! <code>a:b;</code></p>"#;
+        let (out_html, _) = apply_french_typography(html, MarkupFormat::Html);
+        assert!(out_html.contains(r#"<p class="lead">"#));
+        assert!(out_html.contains("<code>a:b;</code>"));
+        assert!(out_html.contains(&format!("Bonjour{NARROW_NBSP}!")));
+        assert!(verify_markup_integrity(html, &out_html, MarkupFormat::Html).is_empty());
+    }
+
+    #[test]
+    fn verify_markup_integrity_detects_missing_tag() {
+        let orig = "<p>Bonjour <strong>monde</strong></p>";
+        let broken = "<p>Bonjour monde</p>";
+        let warnings = verify_markup_integrity(orig, broken, MarkupFormat::Html);
+        assert_eq!(warnings.len(), 1);
+    }
+
+    #[test]
+    fn word_diff_highlights_changes() {
+        let diff = compute_word_diff("je vais au marches", "Je vais au marché");
+        assert!(diff.iter().any(|s| s.kind == DiffKind::Delete));
+        assert!(diff.iter().any(|s| s.kind == DiffKind::Insert));
+        assert!(diff.iter().any(|s| s.kind == DiffKind::Equal && s.text.contains("vais au")));
+    }
+}

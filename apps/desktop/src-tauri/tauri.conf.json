@@ -1,0 +1,53 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Plume",
+  "version": "0.2.0",
+  "identifier": "fr.philippebaque.plume",
+  "build": {
+    "frontendDist": "../"
+  },
+  "app": {
+    "macOSPrivateApi": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Plume — Correcteur & Reformulation",
+        "width": 940,
+        "height": 680,
+        "minWidth": 620,
+        "minHeight": 480,
+        "center": true,
+        "visible": true,
+        "resizable": true,
+        "decorations": true,
+        "transparent": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://generativelanguage.googleapis.com http://127.0.0.1:*"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Productivity",
+    "shortDescription": "Correcteur orthographique, typographique et outil de reformulation en français (Gemini).",
+    "longDescription": "Plume corrige vos textes sélectionnés dans n'importe quelle application depuis la barre des menus macOS ou la zone de notification Windows, avec préservation du balisage (Markdown, LaTeX, HTML), vérification de style et reformulations multiples.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "infoPlist": "Info.plist"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      }
+    }
+  }
+}
