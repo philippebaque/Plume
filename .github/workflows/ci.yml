@@ -59,13 +59,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
-      - name: Install prebuilt Tauri CLI
-        uses: taiki-e/install-action@v2
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          tool: cargo-tauri
+          node-version: "22"
+      - name: Install prebuilt Tauri CLI
+        run: npm install -g @tauri-apps/cli@2
       - name: Build Plume Desktop
         working-directory: apps/desktop/src-tauri
-        run: cargo tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+        run: tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
       - name: Upload desktop artifacts
         uses: actions/upload-artifact@v4
         with:
