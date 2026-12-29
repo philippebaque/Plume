@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.4.0",
+    version: "0.4.1",
     release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",

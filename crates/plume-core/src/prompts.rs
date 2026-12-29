@@ -43,9 +43,11 @@ apostrophe typographique si appropriée, majuscules accentuées É, À, Ç)."
                     .to_string(),
             );
             parts.push(
-                "Renseigne `result_text` avec le texte corrigé et `changes` avec la liste exhaustive \
-et concise des corrections effectuées (catégories autorisées : orthographe, grammaire, conjugaison, \
-ponctuation, typographie, autre). Si le texte est déjà sans faute, renvoie-le strictement à l'identique avec `changes: []`."
+                "Renseigne `result_text` uniquement avec le texte corrigé (sans introduction, sans conclusion, \
+sans explication ni guillemets ajoutés autour du texte) et `changes` avec la liste concise des seules \
+corrections effectuées (catégories autorisées : orthographe, grammaire, conjugaison, ponctuation, \
+typographie, autre ; `reason` très court en 3 à 6 mots). Si le texte est déjà sans faute, renvoie-le \
+strictement à l'identique avec `changes: []`."
                     .to_string(),
             );
         }

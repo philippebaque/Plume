@@ -246,7 +246,7 @@
 
     <!-- Pied de page discret : version, date, auteur et clés API manquantes -->
     <footer class="app-footer">
-      <span id="footer-version">Plume v0.4.0 · 2026-12-29</span>
+      <span id="footer-version">Plume v0.4.1 · 2026-12-29</span>
       <span class="footer-sep" aria-hidden="true">·</span>
       <span id="footer-author">Philippe BAQUE - philippe@baque.fr</span>
       <span id="footer-missing-keys" class="footer-keys-wrap hidden" aria-live="polite"></span>
@@ -392,7 +392,7 @@
 
         <div class="update-box">
           <div class="update-box-row">
-            <span id="settings-update-status" class="field-hint">Version actuelle : v0.4.0 (2026-12-29)</span>
+            <span id="settings-update-status" class="field-hint">Version actuelle : v0.4.1 (2026-12-29)</span>
             <button id="btn-settings-check-update" type="button" class="secondary-btn compact-btn">Vérifier</button>
           </div>
         </div>
@@ -436,7 +436,7 @@
             <li><strong>Style &amp; lourdeurs :</strong> signale les répétitions, phrases trop longues et tournures passives sans réécrire le texte, avec suggestions entre parenthèses.</li>
             <li><strong>Reformuler :</strong> propose jusqu’à 6 registres au choix (<em>Plus clair</em> coché par défaut pour des réponses rapides, plus 5 autres tons optionnels).</li>
             <li><strong>Outils de langue (sous les modes) :</strong> <em>Dictionnaire</em> (définition structurée style Larousse / Le Robert avec liens vers les sources), <em>Conjugaison</em> complète avec aide sur l’usage des temps en français (y compris hors-ligne), <em>Synonymes</em>, <em>Antonymes</em>, <em>Étymologie</em> et <em>Mot oublié</em>.</li>
-            <li><strong>Mot oublié (v0.4.0) :</strong> fiche éducative et ludique en 6 blocs (accroche avec audio <code>fr-FR</code>, raccourci «&nbsp;Au lieu de dire…&nbsp;», nuance unique, 3 contextes prêts à copier, défi du jour avec série/carnet persistants, accordéon «&nbsp;Pour les curieux&nbsp;»). Utilise <strong>Gemini en priorité → Groq → Mistral AI</strong> afin de ne pas consommer vos jetons Mistral payants.</li>
+            <li><strong>Mot oublié (v0.4.1) :</strong> fiche éducative et ludique en 6 blocs (accroche avec audio <code>fr-FR</code>, raccourci «&nbsp;Au lieu de dire…&nbsp;», nuance unique, 3 contextes prêts à copier, défi du jour avec série/carnet persistants, accordéon «&nbsp;Pour les curieux&nbsp;»). Utilise <strong>Gemini en priorité → Groq → Mistral AI</strong> afin de ne pas consommer vos jetons Mistral payants.</li>
             <li><strong>Services macOS (clic droit dans Mail, Notes, Safari…) :</strong> sélectionnez du texte puis faites <em>Clic droit → Services → Plume — Corriger / Reformuler / Dictionnaire / Conjugaison / Synonymes / Antonymes / Étymologie</em>.</li>
             <li><strong>Typo locale :</strong> vérifie instantanément hors-ligne les espaces insécables, les guillemets français et les virgules.</li>
           </ul>
@@ -445,7 +445,7 @@
         <section class="help-section">
           <h3>Ordre de priorité (qualité, latence &amp; fiabilité)</h3>
           <p>
-            <strong>Plume v0.4.0</strong> utilise par défaut la chaîne <strong>Mistral AI → Gemini → Groq</strong> pour la correction/reformulation (et <strong>Gemini → Groq → Mistral AI</strong> pour <em>Mot oublié</em> afin de préserver les jetons Mistral). Tout assistant dont la clé API n’est pas renseignée est sauté automatiquement, et les clés manquantes sont affichées discrètement en bas de la fenêtre.
+            <strong>Plume v0.4.1</strong> utilise par défaut la chaîne <strong>Mistral AI → Gemini → Groq</strong> pour la correction/reformulation (et <strong>Gemini → Groq → Mistral AI</strong> pour <em>Mot oublié</em> afin de préserver les jetons Mistral). Tout assistant dont la clé API n’est pas renseignée est sauté automatiquement, et les clés manquantes sont affichées discrètement en bas de la fenêtre.
           </p>
           <ol class="help-list">
             <li><strong>1er — Mistral AI (<code>mistral-small-latest</code>) :</strong> priorité au français (nuances, accords complexes, typographie « » sans angliciser les tournures). <em>Payante mais très abordable depuis déc. 2026</em> (~0,15 $/M entrée, ~0,60 $/M sortie).</li>
@@ -513,7 +513,7 @@
         <section class="help-section about-card">
           <div class="about-row">
             <strong>Version</strong>
-            <span id="about-version">v0.4.0</span>
+            <span id="about-version">v0.4.1</span>
           </div>
           <div class="about-row">
             <strong>Date de version</strong>

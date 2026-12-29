@@ -17,7 +17,7 @@ const GEMINI_API_BASE: &str = "https://generativelanguage.googleapis.com/v1beta/
 
 use crate::fallback::{
     build_groq_model_chain, call_openai_compatible_json_detailed, short_fallback_reason,
-    FallbackConfig, FallbackProvider,
+    DecodingProfile, FallbackConfig, FallbackProvider,
 };
 
 /// Client HTTP asynchrone orchestrant la chaîne Mistral AI / Google Gemini / Groq selon l'ordre configuré.
@@ -161,6 +161,13 @@ impl GeminiClient {
             req.text
         );
 
+        let profile = match req.mode {
+            crate::types::TaskMode::Strict | crate::types::TaskMode::StyleCheck => {
+                DecodingProfile::Strict
+            }
+            crate::types::TaskMode::Reformulate => DecodingProfile::Balanced,
+        };
+
         let (provider_label, model_text, fallback_warning, attempts) = self
             .execute_provider_chain(
                 &model,
@@ -168,6 +175,7 @@ impl GeminiClient {
                 &system_instruction,
                 &response_schema,
                 &user_prompt,
+                profile,
                 &mut on_trace,
             )
             .await?;
@@ -264,6 +272,7 @@ impl GeminiClient {
                 &system_instruction,
                 &response_schema,
                 &user_prompt,
+                DecodingProfile::Balanced,
                 &mut on_trace,
             )
             .await?;
@@ -370,6 +379,7 @@ impl GeminiClient {
                 &system_instruction,
                 &response_schema,
                 &user_prompt,
+                DecodingProfile::Creative,
                 &mut on_trace,
             )
             .await?;
@@ -396,6 +406,7 @@ impl GeminiClient {
 
     /// Exécute la chaîne selon `self.provider_order` (défaut : Mistral AI → Gemini → Groq).
     /// Tout fournisseur sans clé API renseignée est automatiquement ignoré.
+    #[allow(clippy::too_many_arguments)]
     async fn execute_provider_chain<F>(
         &self,
         requested_model: &str,
@@ -403,6 +414,7 @@ impl GeminiClient {
         system_instruction: &str,
         response_schema: &Value,
         user_prompt: &str,
+        profile: DecodingProfile,
         on_trace: &mut F,
     ) -> Result<(String, String, Option<String>, Vec<ProviderAttempt>), PlumeError>
     where
@@ -415,6 +427,7 @@ impl GeminiClient {
             system_instruction,
             response_schema,
             user_prompt,
+            profile,
             on_trace,
         )
         .await
@@ -429,6 +442,7 @@ impl GeminiClient {
         system_instruction: &str,
         response_schema: &Value,
         user_prompt: &str,
+        profile: DecodingProfile,
         on_trace: &mut F,
     ) -> Result<(String, String, Option<String>, Vec<ProviderAttempt>), PlumeError>
     where
@@ -561,6 +575,7 @@ impl GeminiClient {
                         response_schema,
                         user_prompt,
                         25,
+                        profile,
                     )
                     .await
                     {
@@ -629,6 +644,7 @@ impl GeminiClient {
                             response_schema,
                             user_prompt,
                             20,
+                            profile,
                         )
                         .await
                         {

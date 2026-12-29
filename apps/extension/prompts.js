@@ -69,7 +69,8 @@ export function buildSystemInstruction(mode, effectiveMarkup, preserveMarkup, to
       "accords (genre, nombre, participes passés), conjugaison et concordance des temps, ponctuation et typographie française " +
       "(espace fine insécable \\u202F avant ';', '!', '?', espace insécable \\u00A0 avant ':', guillemets français «\\u00A0…\\u00A0» " +
       "hors code/balisage, apostrophe typographique si appropriée, majuscules accentuées É, À, Ç). " +
-      "Renseigne `result_text` avec le texte corrigé et `changes` avec la liste concise des corrections. " +
+      "Renseigne `result_text` uniquement avec le texte corrigé (sans introduction, sans conclusion, sans explication " +
+      "ni guillemets ajoutés autour du texte) et `changes` avec la liste concise des seules corrections effectuées (`reason` en 3 à 6 mots). " +
       "Si le texte est déjà sans faute, renvoie-le strictement à l'identique avec `changes: []`."
     );
   } else if (mode === "style_check") {

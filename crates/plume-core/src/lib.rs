@@ -15,8 +15,9 @@ use thiserror::Error;
 pub use config::{config_path, load_config, save_config};
 pub use diff::compute_word_diff;
 pub use fallback::{
-    build_groq_model_chain, call_openai_compatible_json_detailed, format_fallback_error,
-    normalize_schema_types, short_fallback_reason, FallbackCallError, FallbackConfig,
+    build_groq_model_chain, build_openai_compatible_body, call_openai_compatible_json_detailed,
+    format_fallback_error, normalize_schema_types, short_fallback_reason,
+    supports_groq_reasoning_effort, DecodingProfile, FallbackCallError, FallbackConfig,
     FallbackProvider, DEFAULT_GROQ_MODEL, DEFAULT_MISTRAL_MODEL,
 };
 pub use gemini::{GeminiClient, FORGOTTEN_WORD_ORDER};
@@ -444,5 +445,44 @@ mod tests {
         assert_eq!(resp.data.say_instead, "Il m’a morigéné");
         assert_eq!(resp.data.unique_nuance, "Plus agaçant que conseiller.");
         assert_eq!(resp.data.golden_age, "XVIIe siècle");
+    }
+
+    #[test]
+    fn strict_decoding_profile_and_groq_reasoning_effort() {
+        let mistral_body = build_openai_compatible_body(
+            FallbackProvider::Mistral,
+            "mistral-small-latest",
+            "sys",
+            "user",
+            DecodingProfile::Strict,
+        );
+        assert_eq!(mistral_body["temperature"], 0.0);
+        assert_eq!(mistral_body["top_p"], 0.1);
+        assert!(mistral_body.get("reasoning_effort").is_none());
+
+        let groq_oss = build_openai_compatible_body(
+            FallbackProvider::Groq,
+            "openai/gpt-oss-120b",
+            "sys",
+            "user",
+            DecodingProfile::Strict,
+        );
+        assert_eq!(groq_oss["temperature"], 0.0);
+        assert_eq!(groq_oss["top_p"], 0.1);
+        assert_eq!(groq_oss["reasoning_effort"], "low");
+
+        let groq_llama = build_openai_compatible_body(
+            FallbackProvider::Groq,
+            "llama-3.3-70b-versatile",
+            "sys",
+            "user",
+            DecodingProfile::Strict,
+        );
+        assert!(groq_llama.get("reasoning_effort").is_none());
+
+        assert!(supports_groq_reasoning_effort("openai/gpt-oss-120b"));
+        assert!(supports_groq_reasoning_effort("openai/gpt-oss-20b"));
+        assert!(supports_groq_reasoning_effort("qwen/qwen3.8-27b"));
+        assert!(!supports_groq_reasoning_effort("llama-3.3-70b-versatile"));
     }
 }

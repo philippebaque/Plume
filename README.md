@@ -1,6 +1,6 @@
 # Plume — Correcteur & reformulation française
 
-**Version :** `v0.4.0` · **Date de version :** `2026-12-29`  
+**Version :** `v0.4.1` · **Date de version :** `2026-12-29`  
 **Auteur :** Philippe BAQUE - philippe@baque.fr
 
 Application de bureau (**Rust + Tauri 2**, présente dans le **Dock et la barre des menus macOS**, ainsi que dans la **zone de notification Windows**) accompagnée d'une **extension Chrome (Manifest V3)** pour corriger l'orthographe, la grammaire, la conjugaison, la ponctuation et la typographie française, proposer des reformulations ciblées et faire redécouvrir des **mots oubliés de la langue française**.
@@ -11,18 +11,18 @@ Le but de **Plume** est d'offrir un **assistant de relecture et d'amélioration 
 
 ## Intérêt
 
-- **Respecte votre style (zéro reformulation en mode strict) :** contrairement à un chatbot classique qui réécrit vos phrases « à sa sauce », Plume verrouille le vocabulaire, les tournures et le registre (familier/courant/soutenu), liste chaque modification, montre un *diff* mot-à-mot et applique une **règle anti-instruction** (les questions ou ordres contenus dans le texte entre `<<<` et `>>>` ne sont jamais exécutés).
+- **Respecte votre style (zéro reformulation en mode strict) :** contrairement à un chatbot classique qui réécrit vos phrases « à sa sauce », Plume verrouille le vocabulaire, les tournures et le registre (familier/courant/soutenu), liste chaque modification, montre un *diff* mot-à-mot et applique une **règle anti-instruction** (les questions ou ordres contenus dans le texte entre `<<<` et `>>>` ne sont jamais exécutés). Sur **Mistral AI** et **Groq**, les modes strict et style appliquent **`temperature: 0.0`** et **`top_p: 0.1`**, et **`reasoning_effort: "low"`** sur les modèles Groq à raisonnement (`openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `qwen3.8`) ; **Gemini 3.x / 4** conserve volontairement sa température par défaut (`1.0` / omise) conformément aux recommandations Google pour éviter boucles et dégradations (pilotage via `thinkingLevel`).
 - **Protège vos documents techniques :** préserve intact le balisage **Markdown**, **LaTeX** et **HTML**, ainsi que les **blocs de code, variables, URL, e-mails et noms propres**, en ne corrigeant que le texte visible.
-- **Outil de langue tout-en-un :** combine correction, détection de lourdeurs, reformulation ciblée, **dictionnaire structuré** (style Larousse / Le Robert avec liens vers les sources), **conjugaison complète avec explication de l'usage des temps en français**, **synonymes**, **antonymes**, **étymologie** et **Mot oublié (v0.4.0)**.
-- **Apprendre un mot oublié (nouveau en v0.4.0) :** bouton dédié juste après **Étymologie** ouvrant une fiche ludique et éducative en **6 blocs** pensée pour passer de « joli mot » à « je le place aujourd'hui » (accroche avec prononciation audio `fr-FR`, raccourci *« Au lieu de dire… / Dites… »*, nuance unique, 3 contextes prêts à copier, défi du jour avec **série** et **carnet de mots adoptés**, accordéon *« Pour les curieux »* avec étymologie, âge d'or et sources). Généré via **`Gemini → Groq → Mistral AI`** pour **économiser vos jetons Mistral payants** !
-- **Rapide et résilient (v0.4.0) :** seul le ton **Plus clair** est activé par défaut pour des réponses plus rapides (les 5 autres tons s'activent en un clic), la typographie française de base fonctionne **hors-ligne**, Plume enchaîne par défaut **Mistral AI** (`mistral-small-latest`) → **Gemini** → **Groq** (`openai/gpt-oss-120b`), et **le pied de page indique discrètement les clés API manquantes** (cliquables pour ouvrir directement le bon champ dans **Réglages**).
+- **Outil de langue tout-en-un :** combine correction, détection de lourdeurs, reformulation ciblée, **dictionnaire structuré** (style Larousse / Le Robert avec liens vers les sources), **conjugaison complète avec explication de l'usage des temps en français**, **synonymes**, **antonymes**, **étymologie** et **Mot oublié (v0.4.1)**.
+- **Apprendre un mot oublié (nouveau en v0.4.1) :** bouton dédié juste après **Étymologie** ouvrant une fiche ludique et éducative en **6 blocs** pensée pour passer de « joli mot » à « je le place aujourd'hui » (accroche avec prononciation audio `fr-FR`, raccourci *« Au lieu de dire… / Dites… »*, nuance unique, 3 contextes prêts à copier, défi du jour avec **série** et **carnet de mots adoptés**, accordéon *« Pour les curieux »* avec étymologie, âge d'or et sources). Généré via **`Gemini → Groq → Mistral AI`** pour **économiser vos jetons Mistral payants** !
+- **Rapide et résilient (v0.4.1) :** seul le ton **Plus clair** est activé par défaut pour des réponses plus rapides (les 5 autres tons s'activent en un clic), la typographie française de base fonctionne **hors-ligne**, Plume enchaîne par défaut **Mistral AI** (`mistral-small-latest`) → **Gemini** → **Groq** (`openai/gpt-oss-120b`), et **le pied de page indique discrètement les clés API manquantes** (cliquables pour ouvrir directement le bon champ dans **Réglages**).
 - **Respectueux de la vie privée :** vos clés API (Mistral AI, Gemini, Groq) restent stockées localement (`0600` sous Unix) et aucun serveur tiers n'est interposé.
 
-## Ordre de priorité & trace en direct (`v0.4.0`)
+## Ordre de priorité & trace en direct (`v0.4.1`)
 
 Pour obtenir le meilleur équilibre entre qualité en français, coût, latence et disponibilité :
 - **Correction, style, reformulation & lexique :** **`Mistral AI → Gemini → Groq`** par défaut (modifiable dans **Réglages → Ordre de priorité des assistants IA**).
-- **Mot oublié (v0.4.0) :** **`Gemini → Groq → Mistral AI`** en automatique, afin de profiter de la culture littéraire et de l'offre gratuite Gemini (et Groq en secours gratuit) sans consommer les jetons Mistral payants. *(Une banque de départ intégrée fonctionne même hors-ligne ou sans clé API.)*
+- **Mot oublié (v0.4.1) :** **`Gemini → Groq → Mistral AI`** en automatique, afin de profiter de la culture littéraire et de l'offre gratuite Gemini (et Groq en secours gratuit) sans consommer les jetons Mistral payants. *(Une banque de départ intégrée fonctionne même hors-ligne ou sans clé API.)*
 
 ```mermaid
 flowchart LR
@@ -67,7 +67,7 @@ Les instructions reproduisent fidèlement trois pratiques dédiées à une relec
   - **Conjugaison complète** dans tous les temps français, avec explication de l'usage de chaque temps (et un guide **Usage des temps** disponible hors-ligne),
   - **Synonymes** et **Antonymes** (avec registre, nuance et exemple),
   - **Étymologie** (uniquement détaillée lorsqu'elle est pertinente pour le sens ou l'orthographe, avec famille de mots cliquable),
-  - **Mot oublié (v0.4.0)** : fiche quotidienne lisible en 15 secondes structurée en **6 blocs** (*L'accroche* avec audio `fr-FR` et badge d'usage, *Au lieu de dire… / Dites…*, *La nuance en une phrase*, *3 contextes prêts à copier*, *Le défi du jour* avec série/carnet, et accordéon *Pour les curieux*).
+  - **Mot oublié (v0.4.1)** : fiche quotidienne lisible en 15 secondes structurée en **6 blocs** (*L'accroche* avec audio `fr-FR` et badge d'usage, *Au lieu de dire… / Dites…*, *La nuance en une phrase*, *3 contextes prêts à copier*, *Le défi du jour* avec série/carnet, et accordéon *Pour les curieux*).
 - **Typographie française locale (hors-ligne)** : passe déterministe instantanée (`crates/plume-core/src/typography.rs`) qui insère les espaces insécables (`U+202F` avant `; ! ?`, `U+00A0` avant `:`), convertit les guillemets droits en `« … »`, et corrige les espaces manquantes après virgule sans jamais toucher au code, aux balises HTML, aux commandes LaTeX ni aux URL.
 
 ## Raccourcis clavier
@@ -96,7 +96,7 @@ Les instructions reproduisent fidèlement trois pratiques dédiées à une relec
 
 ```text
 .
-├── Cargo.toml                         # Workspace Rust v0.4.0 (default-members = plume-core)
+├── Cargo.toml                         # Workspace Rust v0.4.1 (default-members = plume-core)
 ├── crates/
 │   └── plume-core/                    # Moteur Rust pur : prompts, Gemini, secours Mistral/Groq, balisage, typo FR, lexique, mot oublié, diff, updater, pont HTTP
 │       └── src/

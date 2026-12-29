@@ -211,8 +211,72 @@ pub fn short_fallback_reason(status: u16, api_msg: &str) -> String {
     }
 }
 
+/// Profil d'échantillonnage adapté à la tâche (Mistral AI / Groq).
+/// Note : pour Gemini 3.x / 4, Google recommande officiellement de conserver
+/// la température par défaut (1.0 / omise) et de piloter la rigueur via `thinkingLevel`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DecodingProfile {
+    /// Correction stricte / style : déterminisme maximal (`temperature: 0.0`, `top_p: 0.1`).
+    Strict,
+    /// Reformulation / lexique : fidélité élevée avec légère souplesse (`temperature: 0.2`, `top_p: 0.8`).
+    Balanced,
+    /// Mot oublié : variété lexicale pour éviter les répétitions (`temperature: 0.85`, `top_p: 0.9`).
+    Creative,
+}
+
+impl DecodingProfile {
+    pub fn temperature(self) -> f64 {
+        match self {
+            Self::Strict => 0.0,
+            Self::Balanced => 0.2,
+            Self::Creative => 0.85,
+        }
+    }
+
+    pub fn top_p(self) -> f64 {
+        match self {
+            Self::Strict => 0.1,
+            Self::Balanced => 0.8,
+            Self::Creative => 0.9,
+        }
+    }
+}
+
+/// Indique si un modèle Groq accepte le paramètre `reasoning_effort: "low"`
+/// (évite une erreur HTTP 400 sur les modèles non-raisonnants comme `llama-3.3-70b-versatile`).
+pub fn supports_groq_reasoning_effort(model: &str) -> bool {
+    let m = model.trim().to_ascii_lowercase();
+    m.contains("gpt-oss-120b") || m.contains("gpt-oss-20b") || m.contains("qwen3.8")
+}
+
+/// Construit le corps JSON compatible OpenAI Chat Completions pour Mistral AI ou Groq.
+pub fn build_openai_compatible_body(
+    provider: FallbackProvider,
+    model: &str,
+    full_system: &str,
+    user_prompt: &str,
+    profile: DecodingProfile,
+) -> Value {
+    let mut body = json!({
+        "model": model,
+        "messages": [
+            { "role": "system", "content": full_system },
+            { "role": "user", "content": user_prompt }
+        ],
+        "response_format": { "type": "json_object" },
+        "temperature": profile.temperature(),
+        "top_p": profile.top_p(),
+    });
+    if provider == FallbackProvider::Groq && supports_groq_reasoning_effort(model) {
+        if let Some(obj) = body.as_object_mut() {
+            obj.insert("reasoning_effort".to_string(), json!("low"));
+        }
+    }
+    body
+}
+
 /// Appelle un endpoint compatible OpenAI Chat Completions (Mistral AI ou Groq) en mode JSON
-/// avec délai maximal explicite et métadonnées d'erreur.
+/// avec délai maximal explicite, paramètres d'échantillonnage stricts et métadonnées d'erreur.
 #[allow(clippy::too_many_arguments)]
 pub async fn call_openai_compatible_json_detailed(
     http: &Client,
@@ -223,6 +287,7 @@ pub async fn call_openai_compatible_json_detailed(
     response_schema: &Value,
     user_prompt: &str,
     timeout_secs: u64,
+    profile: DecodingProfile,
 ) -> Result<String, FallbackCallError> {
     let schema_json = serde_json::to_string(&normalize_schema_types(response_schema))
         .unwrap_or_else(|_| "{}".to_string());
@@ -231,15 +296,7 @@ pub async fn call_openai_compatible_json_detailed(
 Renvoie EXCLUSIVEMENT un objet JSON valide (sans texte ni balise Markdown autour) respectant exactement ce schéma :\n{schema_json}"
     );
 
-    let body = json!({
-        "model": model,
-        "messages": [
-            { "role": "system", "content": full_system },
-            { "role": "user", "content": user_prompt }
-        ],
-        "response_format": { "type": "json_object" },
-        "temperature": 0.2
-    });
+    let body = build_openai_compatible_body(provider, model, &full_system, user_prompt, profile);
 
     let resp = http
         .post(provider.endpoint())
@@ -348,6 +405,7 @@ pub async fn call_openai_compatible_json(
         response_schema,
         user_prompt,
         25,
+        DecodingProfile::Strict,
     )
     .await
     .map_err(Into::into)

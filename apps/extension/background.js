@@ -281,6 +281,11 @@ async function fetchWithTimeout(url, options, timeoutMs) {
   }
 }
 
+function supportsGroqReasoningEffort(model) {
+  const m = String(model || "").trim().toLowerCase();
+  return m.includes("gpt-oss-120b") || m.includes("gpt-oss-20b") || m.includes("qwen3.8");
+}
+
 async function callOpenAiCompatibleJson(
   endpoint,
   label,
@@ -289,10 +294,25 @@ async function callOpenAiCompatibleJson(
   systemInstruction,
   responseSchema,
   userPrompt,
-  timeoutMs = 25000
+  timeoutMs = 25000,
+  mode = "strict"
 ) {
   const schemaJson = JSON.stringify(normalizeSchemaTypes(responseSchema));
   const fullSystem = `${systemInstruction}\n\nRenvoie EXCLUSIVEMENT un objet JSON valide (sans texte ni balise Markdown autour) respectant exactement ce schéma :\n${schemaJson}`;
+  const isStrict = mode === "strict" || mode === "style_check";
+  const payload = {
+    model,
+    messages: [
+      { role: "system", content: fullSystem },
+      { role: "user", content: userPrompt },
+    ],
+    response_format: { type: "json_object" },
+    temperature: isStrict ? 0.0 : 0.2,
+    top_p: isStrict ? 0.1 : 0.8,
+  };
+  if (label === "Groq" && supportsGroqReasoningEffort(model)) {
+    payload.reasoning_effort = "low";
+  }
 
   let resp;
   try {
@@ -304,15 +324,7 @@ async function callOpenAiCompatibleJson(
           Authorization: `Bearer ${apiKey.trim()}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: "system", content: fullSystem },
-            { role: "user", content: userPrompt },
-          ],
-          response_format: { type: "json_object" },
-          temperature: 0.2,
-        }),
+        body: JSON.stringify(payload),
       },
       timeoutMs
     );
@@ -556,7 +568,8 @@ async function callGeminiDirect(settings, request) {
           systemInstruction,
           responseSchema,
           userPrompt,
-          25000
+          25000,
+          request.mode
         );
         rec.elapsed_ms = Date.now() - started;
         rec.status = "ok";
@@ -601,7 +614,8 @@ async function callGeminiDirect(settings, request) {
             systemInstruction,
             responseSchema,
             userPrompt,
-            20000
+            20000,
+            request.mode
           );
           rec.elapsed_ms = Date.now() - started;
           rec.status = "ok";
