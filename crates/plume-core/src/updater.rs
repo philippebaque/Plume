@@ -8,11 +8,11 @@ use crate::PlumeError;
 
 pub const APP_NAME: &str = "Plume";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const APP_RELEASE_DATE: &str = "2026-12-28";
+pub const APP_RELEASE_DATE: &str = "2026-12-29";
 pub const APP_AUTHOR: &str = "Philippe BAQUE - philippe@baque.fr";
-pub const GITHUB_REPO: &str = "philippebaque/writing";
-pub const GITHUB_REPO_URL: &str = "https://github.com/philippebaque/writing";
-pub const GITHUB_RELEASES_URL: &str = "https://github.com/philippebaque/writing/releases";
+pub const GITHUB_REPO: &str = "philippebaque/Plume";
+pub const GITHUB_REPO_URL: &str = "https://github.com/philippebaque/Plume";
+pub const GITHUB_RELEASES_URL: &str = "https://github.com/philippebaque/Plume/releases";
 
 pub fn app_info() -> AppInfo {
     AppInfo {

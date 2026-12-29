@@ -1,6 +1,6 @@
 # Plume — Correcteur & reformulation française
 
-**Version :** `v0.2.0` · **Date de version :** `2026-12-28`  
+**Version :** `v0.2.1` · **Date de version :** `2026-12-29`  
 **Auteur :** Philippe BAQUE - philippe@baque.fr
 
 Application de bureau (**Rust + Tauri 2**, barre des menus **macOS** et zone de notification **Windows**) accompagnée d'une **extension Chrome (Manifest V3)** pour corriger l'orthographe, la grammaire, la conjugaison, la ponctuation et la typographie française, et proposer des reformulations ciblées via **Google Gemini**.
@@ -38,13 +38,13 @@ Les instructions Gemini reproduisent fidèlement trois pratiques dédiées à un
 ## Lancement au démarrage & mises à jour
 
 - **Lancement au démarrage** : activable depuis le tiroir **Réglages** (`tauri-plugin-autostart` : `LaunchAgent` sur macOS, entrée utilisateur sur Windows). Lors d'un lancement automatique (`--hidden`), Plume démarre discrètement dans la barre des menus / zone de notification.
-- **Mises à jour** : Plume interroge l'API GitHub Releases (`philippebaque/writing`) au démarrage (désactivable) et à la demande depuis **Aide & À propos** ou le menu de la barre des menus. Si une version plus récente est disponible, un bandeau propose de **télécharger la mise à jour et fermer Plume**.
+- **Mises à jour** : Plume interroge l'API GitHub Releases (`philippebaque/Plume`) au démarrage (désactivable) et à la demande depuis **Aide & À propos** ou le menu de la barre des menus. Si une version plus récente est disponible, un bandeau propose de **télécharger la mise à jour et fermer Plume**.
 
 ## Architecture du dépôt
 
 ```text
 .
-├── Cargo.toml                         # Workspace Rust v0.2.0 (default-members = plume-core)
+├── Cargo.toml                         # Workspace Rust v0.2.1 (default-members = plume-core)
 ├── crates/
 │   └── plume-core/                    # Moteur Rust pur : prompts, Gemini, balisage, typo FR, diff, updater, pont HTTP
 │       └── src/

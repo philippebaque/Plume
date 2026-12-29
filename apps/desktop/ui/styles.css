@@ -740,6 +740,15 @@ html, body {
   font-weight: 500;
 }
 
+.saved-msg.is-error {
+  color: var(--accent);
+}
+
+.field-hint.key-ok {
+  color: var(--ok);
+  font-weight: 500;
+}
+
 /* Toast */
 .toast {
   position: fixed;

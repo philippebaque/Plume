@@ -5,10 +5,10 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.2.0",
-    release_date: "2026-12-28",
+    version: "0.2.1",
+    release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
-    repository_url: "https://github.com/philippebaque/writing",
+    repository_url: "https://github.com/philippebaque/Plume",
   };
 
   const MODE_META = {
@@ -564,12 +564,12 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       if (isTauri) {
         info = await invoke("check_update");
       } else {
-        const resp = await fetch("https://api.github.com/repos/philippebaque/writing/releases/latest");
+        const resp = await fetch("https://api.github.com/repos/philippebaque/Plume/releases/latest");
         if (resp.status === 404) {
           info = {
             current_version: appInfo.version,
             update_available: false,
-            release_url: "https://github.com/philippebaque/writing/releases",
+            release_url: "https://github.com/philippebaque/Plume/releases",
             message: `Vous utilisez v${appInfo.version} (aucune publication plus récente détectée sur GitHub).`,
           };
         } else if (!resp.ok) {
@@ -618,7 +618,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   }
 
   async function triggerDownloadAndQuit() {
-    const url = pendingUpdateUrl || "https://github.com/philippebaque/writing/releases";
+    const url = pendingUpdateUrl || "https://github.com/philippebaque/Plume/releases";
     if (isTauri) {
       try {
         await invoke("download_update_and_quit", { url });
@@ -650,8 +650,9 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       el.cfgBridgePort.value = cfg.bridge_port || 47831;
       el.preserveMarkup.checked = cfg.preserve_markup !== false;
       el.selectMarkup.value = cfg.default_markup || "auto";
+      el.cfgKeyStatus.classList.toggle("key-ok", Boolean(cfg.has_api_key));
       el.cfgKeyStatus.textContent = cfg.has_api_key
-        ? `Clé configurée (${cfg.api_key_masked}). Laissez vide pour la conserver.`
+        ? `✓ Clé enregistrée (${cfg.api_key_masked}). Laissez ce champ vide pour la conserver.`
         : "Aucune clé API Gemini configurée pour le moment.";
 
       const scStrict = formatShortcutDisplay(el.cfgShortcut.value);
@@ -661,13 +662,16 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       el.helpScReform.textContent = formatShortcutDisplay(el.cfgShortcutReformulate.value);
     } catch (err) {
       console.error(err);
+      el.cfgKeyStatus.textContent = `Erreur de lecture des réglages : ${err}`;
     }
   }
 
   function openSettings() {
     closeHelp();
     el.settingsSavedMsg.classList.add("hidden");
+    el.settingsSavedMsg.classList.remove("is-error");
     el.cfgApiKey.value = "";
+    loadSettings();
     el.settingsBackdrop.classList.remove("hidden");
     el.settingsBackdrop.setAttribute("aria-hidden", "false");
   }
@@ -772,7 +776,11 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
 
   el.settingsForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    el.settingsSavedMsg.classList.remove("is-error");
     if (!isTauri) {
+      el.settingsSavedMsg.textContent = "Pont Tauri inactif (aperçu navigateur)";
+      el.settingsSavedMsg.classList.add("is-error");
+      el.settingsSavedMsg.classList.remove("hidden");
       showToast("Réglages actifs dans l’app desktop Plume");
       return;
     }
@@ -790,10 +798,15 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         preserveMarkup: el.preserveMarkup.checked,
         defaultMarkup: el.selectMarkup.value,
       });
+      el.cfgApiKey.value = "";
       await loadSettings();
+      el.settingsSavedMsg.textContent = "✓ Réglages enregistrés";
       el.settingsSavedMsg.classList.remove("hidden");
       showToast("Réglages enregistrés");
     } catch (err) {
+      el.settingsSavedMsg.textContent = `Erreur : ${err}`;
+      el.settingsSavedMsg.classList.add("is-error");
+      el.settingsSavedMsg.classList.remove("hidden");
       showToast(`Erreur : ${err}`);
     }
   });
