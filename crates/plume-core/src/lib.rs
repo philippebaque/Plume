@@ -172,6 +172,33 @@ mod tests {
     }
 
     #[test]
+    fn formats_gemini_api_errors_in_french() {
+        let e503 = gemini::format_gemini_api_error(
+            503,
+            "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
+            "gemini-3.6-flash",
+        );
+        assert!(e503.contains("temporairement surchargé"));
+        assert!(e503.contains("gemini-3.6-flash"));
+        assert!(!e503.contains("Please try again later"));
+
+        let e429 = gemini::format_gemini_api_error(429, "Quota exceeded", "gemini-3.5-flash-lite");
+        assert!(e429.contains("Quota Gemini atteint"));
+
+        let e401 = gemini::format_gemini_api_error(401, "API key not valid", "gemini-3.5-flash-lite");
+        assert!(e401.contains("Clé API Gemini invalide"));
+
+        let e403 = gemini::format_gemini_api_error(403, "Requires paid billing", "gemini-4-neon");
+        assert!(e403.contains("facturation"));
+
+        let e404 = gemini::format_gemini_api_error(404, "Model no longer available", "gemini-2.5-flash");
+        assert!(e404.contains("n’est plus disponible"));
+
+        let e504 = gemini::format_gemini_api_error(504, "Deadline exceeded", "gemini-3.8-flash");
+        assert!(e504.contains("trop de temps"));
+    }
+
+    #[test]
     fn detects_markdown_latex_html_and_plain() {
         assert_eq!(detect_markup("Bonjour tout le monde."), MarkupFormat::Plain);
         assert_eq!(

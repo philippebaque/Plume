@@ -29,6 +29,51 @@ function normalizeModelName(name) {
   return stripped;
 }
 
+function formatGeminiApiError(status, apiMsg, model) {
+  const lower = String(apiMsg || "").toLowerCase();
+  if (
+    status === 503 ||
+    lower.includes("high demand") ||
+    lower.includes("overloaded") ||
+    lower.includes("unavailable")
+  ) {
+    return `Le modèle Gemini (${model}) est temporairement surchargé (forte demande). Les pics d’activité sont généralement passagers : réessayez dans quelques instants ou choisissez un autre modèle.`;
+  }
+  if (
+    status === 429 ||
+    lower.includes("quota") ||
+    lower.includes("rate limit") ||
+    lower.includes("resource_exhausted")
+  ) {
+    return `Quota Gemini atteint momentanément (${model}). Patientez quelques instants avant de réessayer ou choisissez un modèle plus léger.`;
+  }
+  if (status === 401 || lower.includes("api key not valid") || lower.includes("api_key_invalid")) {
+    return "Clé API Gemini invalide ou non reconnue. Vérifiez-la dans les options de l’extension Plume.";
+  }
+  if (status === 403) {
+    if (lower.includes("billing") || lower.includes("paid")) {
+      return `Le modèle (${model}) nécessite un compte API Google AI Studio avec facturation activée, ou votre clé n’y a pas accès. Choisissez un autre modèle.`;
+    }
+    return `Clé API Gemini refusée ou accès insuffisant pour le modèle (${model}). Vérifiez votre clé dans les options.`;
+  }
+  if (status === 404 || lower.includes("no longer available") || lower.includes("not found")) {
+    return `Le modèle Gemini (${model}) est introuvable ou n’est plus disponible pour cette clé API. Sélectionnez un autre modèle (par exemple gemini-3.5-flash-lite).`;
+  }
+  if (status === 504 || lower.includes("deadline") || lower.includes("timeout")) {
+    return `Le service Gemini a mis trop de temps à répondre (${model}). Réessayez dans quelques instants ou raccourcissez le texte.`;
+  }
+  if (status === 500 || status === 502) {
+    return `Erreur interne temporaire des serveurs Google Gemini (code ${status}). Réessayez dans quelques instants.`;
+  }
+  if (status === 400) {
+    if (lower.includes("thinking")) {
+      return `Le niveau de réflexion sélectionné n’est pas pris en charge par le modèle (${model}). Essayez le niveau « Bas » ou un autre modèle.`;
+    }
+    return `Requête refusée par Gemini (${model}, erreur 400). Vérifiez vos réglages ou la longueur du texte.`;
+  }
+  return `Erreur temporaire du service Gemini (code ${status}, modèle ${model}). Réessayez dans quelques instants.`;
+}
+
 async function getSettings() {
   const stored = await chrome.storage.local.get(DEFAULT_SETTINGS);
   const merged = { ...DEFAULT_SETTINGS, ...stored };
@@ -185,8 +230,8 @@ async function callGeminiDirect(settings, request) {
 
   const raw = await resp.json().catch(() => ({}));
   if (!resp.ok) {
-    const msg = raw?.error?.message || `Erreur Gemini (${resp.status})`;
-    throw new Error(msg);
+    const apiMsg = raw?.error?.message || "";
+    throw new Error(formatGeminiApiError(resp.status, apiMsg, model));
   }
 
   const textPart = raw?.candidates?.[0]?.content?.parts?.[0]?.text || "";

@@ -155,11 +155,11 @@ impl GeminiClient {
                 .ok()
                 .and_then(|env| env.error.map(|e| e.message))
                 .unwrap_or_else(|| raw_text.chars().take(240).collect());
-            return Err(match status.as_u16() {
-                401 | 403 => PlumeError::Api(format!("Clé API Gemini invalide ou refusée : {api_msg}")),
-                429 => PlumeError::Api(format!("Quota Gemini atteint momentanément : {api_msg}")),
-                _ => PlumeError::Api(format!("Erreur Gemini ({status}) : {api_msg}")),
-            });
+            return Err(PlumeError::Api(format_gemini_api_error(
+                status.as_u16(),
+                &api_msg,
+                &model,
+            )));
         }
 
         let envelope: GeminiEnvelope = serde_json::from_str(&raw_text)
@@ -266,11 +266,11 @@ impl GeminiClient {
                 .ok()
                 .and_then(|env| env.error.map(|e| e.message))
                 .unwrap_or_else(|| raw_text.chars().take(240).collect());
-            return Err(match status.as_u16() {
-                401 | 403 => PlumeError::Api(format!("Clé API Gemini invalide ou refusée : {api_msg}")),
-                429 => PlumeError::Api(format!("Quota Gemini atteint momentanément : {api_msg}")),
-                _ => PlumeError::Api(format!("Erreur Gemini ({status}) : {api_msg}")),
-            });
+            return Err(PlumeError::Api(format_gemini_api_error(
+                status.as_u16(),
+                &api_msg,
+                &model,
+            )));
         }
 
         let envelope: GeminiEnvelope = serde_json::from_str(&raw_text)
@@ -331,6 +331,93 @@ pub fn normalize_model_name(name: &str) -> String {
         "gemini-3.5-flash" => "gemini-3.6-flash".to_string(),
         other => other.to_string(),
     }
+}
+
+/// Traduit les erreurs HTTP / API de Google Gemini en messages clairs et actionnables en français.
+pub fn format_gemini_api_error(status: u16, api_msg: &str, model: &str) -> String {
+    let lower = api_msg.to_lowercase();
+
+    if status == 503
+        || lower.contains("high demand")
+        || lower.contains("overloaded")
+        || lower.contains("unavailable")
+    {
+        return format!(
+            "Le modèle Gemini ({model}) est temporairement surchargé (forte demande). \
+Les pics d’activité sont généralement passagers : réessayez dans quelques instants ou choisissez un autre modèle."
+        );
+    }
+
+    if status == 429
+        || lower.contains("quota")
+        || lower.contains("rate limit")
+        || lower.contains("resource_exhausted")
+    {
+        return format!(
+            "Quota Gemini atteint momentanément ({model}). \
+Patientez quelques instants avant de réessayer ou choisissez un modèle plus léger."
+        );
+    }
+
+    if status == 401
+        || lower.contains("api key not valid")
+        || lower.contains("api_key_invalid")
+    {
+        return "Clé API Gemini invalide ou non reconnue. Vérifiez-la dans les Réglages de Plume."
+            .to_string();
+    }
+
+    if status == 403 {
+        if lower.contains("billing") || lower.contains("paid") {
+            return format!(
+                "Le modèle ({model}) nécessite un compte API Google AI Studio avec facturation activée, \
+ou votre clé n’y a pas accès. Choisissez un autre modèle en haut du volet résultat."
+            );
+        }
+        return format!(
+            "Clé API Gemini refusée ou accès insuffisant pour le modèle ({model}). \
+Vérifiez votre clé dans les Réglages."
+        );
+    }
+
+    if status == 404 || lower.contains("no longer available") || lower.contains("not found") {
+        return format!(
+            "Le modèle Gemini ({model}) est introuvable ou n’est plus disponible pour cette clé API. \
+Sélectionnez un autre modèle (par exemple gemini-3.5-flash-lite)."
+        );
+    }
+
+    if status == 504 || lower.contains("deadline") || lower.contains("timeout") {
+        return format!(
+            "Le service Gemini a mis trop de temps à répondre ({model}). \
+Réessayez dans quelques instants ou raccourcissez le texte."
+        );
+    }
+
+    if status == 500 || status == 502 {
+        return format!(
+            "Erreur interne temporaire des serveurs Google Gemini (code {status}). \
+Réessayez dans quelques instants."
+        );
+    }
+
+    if status == 400 {
+        if lower.contains("thinking") {
+            return format!(
+                "Le niveau de réflexion sélectionné n’est pas pris en charge par le modèle ({model}). \
+Essayez le niveau « Bas » ou un autre modèle."
+            );
+        }
+        return format!(
+            "Requête refusée par Gemini ({model}, erreur 400). \
+Vérifiez vos réglages ou la longueur du texte."
+        );
+    }
+
+    format!(
+        "Erreur temporaire du service Gemini (code {status}, modèle {model}). \
+Réessayez dans quelques instants."
+    )
 }
 
 fn parse_model_payload(raw: &str) -> Result<ModelPayload, PlumeError> {
