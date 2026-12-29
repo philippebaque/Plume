@@ -1,6 +1,6 @@
 # Plume — Correcteur & reformulation française
 
-**Version :** `v0.5.0` · **Date de version :** `2026-12-29`  
+**Version :** `v0.5.1` · **Date de version :** `2026-12-29`  
 **Auteur :** Philippe BAQUE - philippe@baque.fr
 
 Application de bureau (**Rust + Tauri 2**, présente dans le **Dock et la barre des menus macOS**, ainsi que dans la **zone de notification Windows**) accompagnée d'une **extension Chrome (Manifest V3)** pour corriger l'orthographe, la grammaire, la conjugaison, la ponctuation et la typographie française, proposer des reformulations ciblées et faire redécouvrir des **mots oubliés de la langue française**.
@@ -14,11 +14,11 @@ Le but de **Plume** est d'offrir un **assistant de relecture et d'amélioration 
 - **Respecte votre style (zéro reformulation en mode strict) :** contrairement à un chatbot classique qui réécrit vos phrases « à sa sauce », Plume verrouille le vocabulaire, les tournures et le registre (familier/courant/soutenu), liste chaque modification, montre un *diff* mot-à-mot et applique une **règle anti-instruction** (les questions ou ordres contenus dans le texte entre `<<<` et `>>>` ne sont jamais exécutés). Sur **Mistral AI** et **Groq**, les modes strict et style appliquent **`temperature: 0.0`** et **`top_p: 0.1`**, et **`reasoning_effort: "low"`** sur les modèles Groq à raisonnement (`openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `qwen3.8`) ; **Gemini 3.x / 4** conserve volontairement sa température par défaut (`1.0` / omise) conformément aux recommandations Google pour éviter boucles et dégradations (pilotage via `thinkingLevel`).
 - **Protège vos documents techniques :** préserve intact le balisage **Markdown**, **LaTeX** et **HTML**, ainsi que les **blocs de code, variables, URL, e-mails et noms propres**, en ne corrigeant que le texte visible (y compris avec **LanguageTool**).
 - **Outil de langue tout-en-un :** combine correction, détection de lourdeurs, reformulation ciblée, **dictionnaire structuré** (style Larousse / Le Robert avec liens vers les sources), **conjugaison complète avec explication de l'usage des temps en français**, **synonymes**, **antonymes**, **étymologie** et **Mot oublié**.
-- **Apprendre un mot oublié :** bouton dédié juste après **Étymologie** ouvrant une fiche ludique et éducative en **6 blocs** pensée pour passer de « joli mot » à « je le place aujourd'hui » (accroche avec prononciation audio `fr-FR`, raccourci *« Au lieu de dire… / Dites… »*, nuance unique, 3 contextes prêts à copier, défi du jour avec **série** et **carnet de mots adoptés**, accordéon *« Pour les curieux »* avec étymologie, âge d'or et sources). Généré via **`Gemini → Groq → Mistral AI`** pour **économiser vos jetons Mistral payants**.
-- **Gratuit d'abord & ordre entièrement personnalisable (v0.5.0) :** Plume enchaîne par défaut **`Gemini → Groq → LanguageTool (gratuit, sans clé) → Mistral AI`** afin d'éviter de consommer des crédits payants inutilement. Vous pouvez **réorganiser librement cet ordre** (`↑` / `↓` ou préréglages en un clic) dans **Réglages** : **votre choix est mémorisé** et conservé entre les sessions et après chaque mise à jour.
+- **Apprendre un mot oublié (anti-hallucination, v0.5.1) :** bouton dédié juste après **Étymologie** ouvrant une fiche ludique et éducative en **6 blocs** pensée pour passer de « joli mot » à « je le place aujourd'hui » (accroche avec prononciation audio `fr-FR`, badge `✓ Wiktionnaire`, raccourci *« Au lieu de dire… / Dites… »*, nuance unique, 3 contextes prêts à copier, défi du jour avec **série** et **carnet de mots adoptés**, accordéon *« Pour les curieux »*). **Pour éliminer toute hallucination et les répétitions**, Plume tire sans remise parmi une **banque curatée de 218 vrais mots oubliés français vérifiés comme lemmes sur `fr.wiktionary.org`**, impose le mot exact et son sens réel au modèle (profil `Balanced`, `temperature: 0.2`) et revérifie l'entrée en direct sur le Wiktionnaire via **`Gemini → Groq → Mistral AI`**.
+- **Gratuit d'abord & ordre entièrement personnalisable (v0.5.1) :** Plume enchaîne par défaut **`Gemini → Groq → LanguageTool (gratuit, sans clé) → Mistral AI`** afin d'éviter de consommer des crédits payants inutilement. Vous pouvez **réorganiser librement cet ordre** (`↑` / `↓` ou préréglages en un clic) dans **Réglages** : **votre choix est mémorisé** et conservé entre les sessions et après chaque mise à jour.
 - **Respectueux de la vie privée :** vos clés API (Gemini, Groq, Mistral AI) restent stockées localement (`0600` sous Unix) et aucun serveur tiers n'est interposé.
 
-## Ordre de priorité personnalisable & trace en direct (`v0.5.0`)
+## Ordre de priorité personnalisable & trace en direct (`v0.5.1`)
 
 Pour obtenir le meilleur équilibre entre coût, disponibilité et qualité en français :
 - **Correction & style (défaut gratuit d'abord) :** **`Gemini → Groq → LanguageTool → Mistral AI`**, entièrement réorganisable avec les flèches `↑` / `↓` dans **Réglages** (et mémorisé durablement dans `config.json` / `chrome.storage.local`).
@@ -93,7 +93,7 @@ Les instructions reproduisent fidèlement trois pratiques dédiées à une relec
 
 ```text
 .
-├── Cargo.toml                         # Workspace Rust v0.5.0 (default-members = plume-core)
+├── Cargo.toml                         # Workspace Rust v0.5.1 (default-members = plume-core)
 ├── crates/
 │   └── plume-core/                    # Moteur Rust pur : prompts, Gemini, Groq, LanguageTool, Mistral, balisage, typo FR, lexique, mot oublié, diff, updater, pont HTTP
 │       └── src/

@@ -1,6 +1,7 @@
 pub mod config;
 pub mod diff;
 pub mod fallback;
+pub mod forgotten_words;
 pub mod gemini;
 pub mod languagetool;
 pub mod lexicon;
@@ -20,6 +21,10 @@ pub use fallback::{
     format_fallback_error, normalize_schema_types, short_fallback_reason,
     supports_groq_reasoning_effort, DecodingProfile, FallbackCallError, FallbackConfig,
     FallbackProvider, DEFAULT_GROQ_MODEL, DEFAULT_MISTRAL_MODEL,
+};
+pub use forgotten_words::{
+    pick_forgotten_word, pick_forgotten_word_with_seed, verify_french_word_wiktionary,
+    ForgottenWordEntry, VERIFIED_FORGOTTEN_WORDS,
 };
 pub use gemini::{GeminiClient, FORGOTTEN_WORD_ORDER};
 pub use languagetool::{
@@ -490,6 +495,8 @@ mod tests {
                 literary_quote: String::new(),
                 quote_author: String::new(),
                 sources: vec![],
+                verified: true,
+                verification_source: "Wiktionnaire".to_string(),
             },
             provider: "gemini:gemini-3.5-flash-lite".to_string(),
             attempts: vec![],
@@ -501,6 +508,55 @@ mod tests {
         assert_eq!(resp.data.say_instead, "Il m’a morigéné");
         assert_eq!(resp.data.unique_nuance, "Plus agaçant que conseiller.");
         assert_eq!(resp.data.golden_age, "XVIIe siècle");
+        assert!(resp.data.verified);
+    }
+
+    #[test]
+    fn verified_forgotten_word_bank_and_draw_without_replacement() {
+        use std::collections::HashSet;
+        assert!(
+            VERIFIED_FORGOTTEN_WORDS.len() >= 200,
+            "La banque vérifiée doit contenir au moins 200 mots"
+        );
+        let mut seen = HashSet::new();
+        for entry in VERIFIED_FORGOTTEN_WORDS {
+            assert!(!entry.word.trim().is_empty());
+            assert!(!entry.part_of_speech.trim().is_empty());
+            assert!(!entry.gloss.trim().is_empty());
+            assert!(
+                seen.insert(entry.word.to_lowercase()),
+                "Doublon détecté : {}",
+                entry.word
+            );
+        }
+        assert!(!seen.contains("gabefait"));
+        assert!(seen.contains("oripeau"));
+        assert!(seen.contains("morigéner"));
+
+        // Tirage sans remise : si on exclut tous les mots sauf un, ce dernier est choisi.
+        let all_but_last: Vec<String> = VERIFIED_FORGOTTEN_WORDS
+            [..VERIFIED_FORGOTTEN_WORDS.len() - 1]
+            .iter()
+            .map(|e| e.word.to_string())
+            .collect();
+        let last = pick_forgotten_word_with_seed(&all_but_last, 42);
+        assert_eq!(
+            last.word,
+            VERIFIED_FORGOTTEN_WORDS[VERIFIED_FORGOTTEN_WORDS.len() - 1].word
+        );
+
+        // Quand toute la banque est épuisée, on recycle sans répéter les 30 plus récents.
+        let all: Vec<String> = VERIFIED_FORGOTTEN_WORDS
+            .iter()
+            .map(|e| e.word.to_string())
+            .collect();
+        let recent_30: HashSet<&str> = VERIFIED_FORGOTTEN_WORDS
+            [VERIFIED_FORGOTTEN_WORDS.len() - 30..]
+            .iter()
+            .map(|e| e.word)
+            .collect();
+        let recycled = pick_forgotten_word_with_seed(&all, 7);
+        assert!(!recent_30.contains(recycled.word));
     }
 
     #[test]

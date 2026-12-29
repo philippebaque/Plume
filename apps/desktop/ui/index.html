@@ -246,7 +246,7 @@
 
     <!-- Pied de page discret : version, date, auteur et clés API manquantes -->
     <footer class="app-footer">
-      <span id="footer-version">Plume v0.5.0 · 2026-12-29</span>
+      <span id="footer-version">Plume v0.5.1 · 2026-12-29</span>
       <span class="footer-sep" aria-hidden="true">·</span>
       <span id="footer-author">Philippe BAQUE - philippe@baque.fr</span>
       <span id="footer-missing-keys" class="footer-keys-wrap hidden" aria-live="polite"></span>
@@ -409,7 +409,7 @@
 
         <div class="update-box">
           <div class="update-box-row">
-            <span id="settings-update-status" class="field-hint">Version actuelle : v0.5.0 (2026-12-29)</span>
+            <span id="settings-update-status" class="field-hint">Version actuelle : v0.5.1 (2026-12-29)</span>
             <button id="btn-settings-check-update" type="button" class="secondary-btn compact-btn">Vérifier</button>
           </div>
         </div>
@@ -453,16 +453,16 @@
             <li><strong>Style &amp; lourdeurs :</strong> signale les répétitions, phrases trop longues et tournures passives sans réécrire le texte, avec suggestions entre parenthèses.</li>
             <li><strong>Reformuler :</strong> propose jusqu’à 6 registres au choix (<em>Plus clair</em> coché par défaut pour des réponses rapides, plus 5 autres tons optionnels).</li>
             <li><strong>Outils de langue (sous les modes) :</strong> <em>Dictionnaire</em> (définition structurée style Larousse / Le Robert avec liens vers les sources), <em>Conjugaison</em> complète avec aide sur l’usage des temps en français (y compris hors-ligne), <em>Synonymes</em>, <em>Antonymes</em>, <em>Étymologie</em> et <em>Mot oublié</em>.</li>
-            <li><strong>Mot oublié :</strong> fiche éducative et ludique en 6 blocs (accroche avec audio <code>fr-FR</code>, raccourci «&nbsp;Au lieu de dire…&nbsp;», nuance unique, 3 contextes prêts à copier, défi du jour avec série/carnet persistants, accordéon «&nbsp;Pour les curieux&nbsp;»). Utilise <strong>Gemini → Groq → Mistral AI</strong> (LanguageTool est ignoré car ce mode est génératif).</li>
+            <li><strong>Mot oublié (anti-hallucination) :</strong> fiche éducative et ludique en 6 blocs (accroche avec audio <code>fr-FR</code>, raccourci «&nbsp;Au lieu de dire…&nbsp;», nuance unique, 3 contextes prêts à copier, défi du jour avec série/carnet persistants, accordéon «&nbsp;Pour les curieux&nbsp;»). Les mots ne sont plus inventés par l’IA : ils sont tirés <strong>sans remise parmi 218 vrais mots oubliés français vérifiés sur le Wiktionnaire</strong> (badge <code>✓ Wiktionnaire</code>), avec contrôle en direct et température modérée via <strong>Gemini → Groq → Mistral AI</strong>.</li>
             <li><strong>Services macOS (clic droit dans Mail, Notes, Safari…) :</strong> sélectionnez du texte puis faites <em>Clic droit → Services → Plume — Corriger / Reformuler / Dictionnaire / Conjugaison / Synonymes / Antonymes / Étymologie</em>.</li>
             <li><strong>Typo locale :</strong> vérifie instantanément hors-ligne les espaces insécables, les guillemets français et les virgules.</li>
           </ul>
         </section>
 
         <section class="help-section">
-          <h3>Ordre de priorité personnalisable (v0.5.0)</h3>
+          <h3>Ordre de priorité personnalisable (v0.5.1)</h3>
           <p>
-            Puisque Mistral AI est devenu payant, <strong>Plume v0.5.0</strong> utilise par défaut la chaîne gratuite-d’abord
+            Puisque Mistral AI est devenu payant, <strong>Plume v0.5.1</strong> utilise par défaut la chaîne gratuite-d’abord
             <strong>Gemini → Groq → LanguageTool → Mistral AI</strong>. Tout moteur sans clé API (ou non applicable au mode demandé)
             est sauté automatiquement. Vous pouvez <strong>réordonner librement les 4 moteurs</strong> dans
             <em>Réglages</em> avec les flèches <strong>↑ / ↓</strong> ou les préréglages : votre ordre est
@@ -543,7 +543,7 @@
         <section class="help-section about-card">
           <div class="about-row">
             <strong>Version</strong>
-            <span id="about-version">v0.5.0</span>
+            <span id="about-version">v0.5.1</span>
           </div>
           <div class="about-row">
             <strong>Date de version</strong>

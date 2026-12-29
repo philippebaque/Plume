@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.5.0",
+    version: "0.5.1",
     release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -2372,6 +2372,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     const picked = filtered[Math.floor(Math.random() * filtered.length)];
     return {
       ...picked,
+      verified: true,
+      verification_source: "Banque vérifiée",
       sources: buildDictionarySourcesForWord(picked.word),
     };
   }
@@ -2421,6 +2423,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         <div class="fw-meta-row">
           ${metaParts.join('<span aria-hidden="true">·</span>')}
           ${data.usage_badge ? `<span class="fw-usage-badge">${escLex(data.usage_badge)}</span>` : ""}
+          ${data.verified ? `<span class="fw-verified-badge" title="Existence attestée en français (Wiktionnaire / banque curatée)">✓ ${escLex(data.verification_source || "Wiktionnaire")}</span>` : ""}
         </div>
       </section>
 
@@ -2676,7 +2679,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         ...(state.seen || []),
         ...state.adopted.map((a) => a.word),
       ])
-    ).slice(-40);
+    ).slice(-250);
 
     try {
       let resp;
@@ -2704,6 +2707,9 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       nextState.todayAttempts = Array.isArray(resp.attempts) ? resp.attempts : [];
       if (!nextState.seen.some((w) => w.toLowerCase() === resp.data.word.toLowerCase())) {
         nextState.seen.push(resp.data.word);
+        if (nextState.seen.length > 260) {
+          nextState.seen = nextState.seen.slice(-260);
+        }
       }
       saveFwProgress(nextState);
       fwActiveCtx = "work";

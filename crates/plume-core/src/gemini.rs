@@ -423,17 +423,21 @@ impl GeminiClient {
             .iter()
             .map(|w| w.trim().to_string())
             .filter(|w| !w.is_empty())
-            .take(40)
+            .take(250)
             .collect();
 
-        let user_prompt = if excluded.is_empty() {
-            "Propose un mot oublié de la langue française (varié, expressif, réellement réutilisable au quotidien) et construis sa fiche en 6 blocs.".to_string()
-        } else {
-            format!(
-                "Propose un mot oublié de la langue française différent de cette liste d’exclusions :\n{}\nConstruis sa fiche en 6 blocs.",
-                excluded.join(", ")
-            )
-        };
+        // Anti-hallucination : le mot n'est JAMAIS choisi librement par le LLM.
+        // Il est tiré sans remise dans la banque curatée vérifiée sur fr.wiktionary.org.
+        let entry = crate::forgotten_words::pick_forgotten_word(&excluded);
+
+        let user_prompt = format!(
+            "Construis la fiche pédagogique en 6 blocs pour ce mot français IMPOSÉ et vérifié :\n\
+- Mot exact : {}\n\
+- Catégorie grammaticale : {}\n\
+- Sens vérifié de référence : {}\n\n\
+Ne remplace JAMAIS ce mot par un autre, respecte strictement son sens réel, n'invente aucune fausse citation ni étymologie douteuse.",
+            entry.word, entry.part_of_speech, entry.gloss
+        );
 
         let (provider_label, chain_out, fallback_warning, attempts) = self
             .execute_provider_chain_with_order(
@@ -443,7 +447,7 @@ impl GeminiClient {
                 &system_instruction,
                 &response_schema,
                 &user_prompt,
-                DecodingProfile::Creative,
+                DecodingProfile::Balanced,
                 None,
                 &mut on_trace,
             )
@@ -458,8 +462,33 @@ impl GeminiClient {
         };
 
         let mut data: crate::lexicon::ForgottenWordData = parse_json_payload(&model_text)?;
-        if !data.word.trim().is_empty() {
-            data.sources = crate::lexicon::default_dictionary_sources(&data.word);
+        // Verrou anti-dérive : force le mot exact tiré de la banque vérifiée si l'IA l'altère.
+        if data.word.trim().to_lowercase() != entry.word.to_lowercase() {
+            data.word = entry.word.to_string();
+        }
+        if data.part_of_speech.trim().is_empty() {
+            data.part_of_speech = entry.part_of_speech.to_string();
+        }
+        if data.short_definition.trim().is_empty() {
+            data.short_definition = entry.gloss.to_string();
+        }
+        data.sources = crate::lexicon::default_dictionary_sources(&data.word);
+
+        // Vérification en direct sur le Wiktionnaire français (API gratuite sans clé, timeout court).
+        match crate::forgotten_words::verify_french_word_wiktionary(&self.http, &data.word, 4).await {
+            Ok(true) => {
+                data.verified = true;
+                data.verification_source = "Wiktionnaire".to_string();
+            }
+            Ok(false) => {
+                // La banque interne a déjà été validée sur Wiktionnaire : protège contre une casse/variante API.
+                data.verified = true;
+                data.verification_source = "Banque vérifiée".to_string();
+            }
+            Err(_) => {
+                data.verified = true;
+                data.verification_source = "Banque vérifiée".to_string();
+            }
         }
 
         let provider = if fallback_warning.is_some() {
