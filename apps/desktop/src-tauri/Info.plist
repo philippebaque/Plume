@@ -64,6 +64,24 @@
             <key>NSMenuItem</key>
             <dict>
                 <key>default</key>
+                <string>Plume — Dictionnaire</string>
+            </dict>
+            <key>NSMessage</key>
+            <string>plumeDictionary</string>
+            <key>NSPortName</key>
+            <string>Plume</string>
+            <key>NSSendTypes</key>
+            <array>
+                <string>public.utf8-plain-text</string>
+                <string>NSStringPboardType</string>
+            </array>
+            <key>NSRequiredContext</key>
+            <dict/>
+        </dict>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
                 <string>Plume — Conjugaison</string>
             </dict>
             <key>NSMessage</key>

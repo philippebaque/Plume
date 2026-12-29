@@ -1,10 +1,11 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-/// Type de recherche linguistique accessible depuis les onglets verticaux de droite.
+/// Type de recherche linguistique accessible depuis la barre d'outils de langue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LexiconKind {
+    Dictionary,
     Conjugation,
     Synonyms,
     Antonyms,
@@ -14,6 +15,7 @@ pub enum LexiconKind {
 impl LexiconKind {
     pub fn label_fr(self) -> &'static str {
         match self {
+            Self::Dictionary => "Dictionnaire",
             Self::Conjugation => "Conjugaison",
             Self::Synonyms => "Synonymes",
             Self::Antonyms => "Antonymes",
@@ -22,13 +24,59 @@ impl LexiconKind {
     }
 }
 
-/// Requête de recherche linguistique (conjugaison, synonymes, antonymes ou étymologie).
+/// Requête de recherche linguistique (dictionnaire, conjugaison, synonymes, antonymes ou étymologie).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LexiconRequest {
     pub word: String,
     pub kind: LexiconKind,
     #[serde(default)]
     pub model: Option<String>,
+}
+
+/// Un sens numéroté d'une entrée de dictionnaire.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DictionarySense {
+    #[serde(default)]
+    pub number: usize,
+    #[serde(default)]
+    pub register: String,
+    #[serde(default)]
+    pub domain: String,
+    #[serde(default)]
+    pub definition: String,
+    #[serde(default)]
+    pub example: String,
+}
+
+/// Une source lexicographique de référence affichée sous la définition.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DictionarySource {
+    pub name: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub url: String,
+}
+
+/// Entrée complète de dictionnaire (style Larousse / Le Robert).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DictionaryData {
+    #[serde(default)]
+    pub headword: String,
+    #[serde(default)]
+    pub part_of_speech: String,
+    #[serde(default)]
+    pub gender: String,
+    #[serde(default)]
+    pub pronunciation: String,
+    #[serde(default)]
+    pub senses: Vec<DictionarySense>,
+    #[serde(default)]
+    pub expressions: Vec<String>,
+    #[serde(default)]
+    pub usage_note: String,
+    #[serde(default)]
+    pub sources: Vec<DictionarySource>,
 }
 
 /// Un temps de conjugaison avec ses formes et son aide d'usage.
@@ -104,12 +152,60 @@ pub struct LexiconResponse {
     #[serde(default)]
     pub summary: String,
     #[serde(default)]
+    pub dictionary: Option<DictionaryData>,
+    #[serde(default)]
     pub conjugation: Option<ConjugationData>,
     #[serde(default)]
     pub entries: Vec<LexicalEntry>,
     #[serde(default)]
     pub etymology: Option<EtymologyData>,
     pub provider: String,
+}
+
+fn encode_url_component(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() * 2);
+    for b in input.trim().bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push('%');
+            out.push_str(&format!("{b:02X}"));
+        }
+    }
+    out
+}
+
+/// Construit les liens de consultation directe vers les dictionnaires français de référence.
+pub fn default_dictionary_sources(word: &str) -> Vec<DictionarySource> {
+    let clean = word.trim().to_lowercase();
+    let enc = encode_url_component(&clean);
+    vec![
+        DictionarySource {
+            name: "Larousse".to_string(),
+            note: "Dictionnaire de français".to_string(),
+            url: format!("https://www.larousse.fr/dictionnaires/francais/{enc}"),
+        },
+        DictionarySource {
+            name: "Le Robert".to_string(),
+            note: "Dico en ligne".to_string(),
+            url: format!("https://dictionnaire.lerobert.com/definition/{enc}"),
+        },
+        DictionarySource {
+            name: "CNRTL / TLFi".to_string(),
+            note: "Trésor de la langue française informatisé".to_string(),
+            url: format!("https://www.cnrtl.fr/definition/{enc}"),
+        },
+        DictionarySource {
+            name: "Wiktionnaire".to_string(),
+            note: "Dictionnaire collaboratif francophone".to_string(),
+            url: format!("https://fr.wiktionary.org/wiki/{enc}"),
+        },
+        DictionarySource {
+            name: "Académie française".to_string(),
+            note: "Dictionnaire de l'Académie (9e édition)".to_string(),
+            url: format!("https://www.dictionnaire-academie.fr/article/{enc}"),
+        },
+    ]
 }
 
 /// Construit les instructions système Gemini pour une recherche lexicale en français.
@@ -119,6 +215,18 @@ Réponds strictement en JSON valide conforme au schéma fourni, sans texte ni bl
 Respecte scrupuleusement la typographie et l'orthographe françaises.";
 
     let specific = match kind {
+        LexiconKind::Dictionary => {
+            "Rédige une fiche de dictionnaire française complète et rigoureuse, dans l'esprit de Larousse ou du Robert, dans `dictionary` :\n\
+- `headword` : forme canonique du mot (infinitif pour un verbe, masculin singulier pour un nom/adjectif le cas échéant).\n\
+- `part_of_speech` : classe grammaticale précise (ex. \"nom\", \"verbe transitif\", \"adjectif\", \"adverbe\", \"locution\").\n\
+- `gender` : genre si applicable (ex. \"masculin\", \"féminin\", \"épicène\", sinon chaîne vide).\n\
+- `pronunciation` : transcription phonétique API fiable entre crochets (ex. \"[pli.m]\") ; laisse vide si incertain.\n\
+- `senses` : liste ordonnée des sens principaux (1 à 8 sens), chacun avec `number` (1, 2, 3…), `register` (courant, soutenu, familier, littéraire, vieilli, ou vide), `domain` (ex. droit, informatique, médecine, ou vide), `definition` claire et précise, et `example` (une phrase naturelle illustrant ce sens).\n\
+- `expressions` : 0 à 6 locutions ou expressions courantes contenant le mot (ex. \"à plume\", \"tenir la plume\").\n\
+- `usage_note` : difficulté d'orthographe, accord particulier, confusion fréquente ou remarque d'usage (chaîne vide si aucune).\n\
+- `summary` : synthèse très brève (1 phrase) présentant la nature et le sens dominant du mot.\n\
+- Ne copie pas mot pour mot un dictionnaire protégé : rédige une définition originale, exacte et claire. N'invente pas de citations ou de numéros de page : laisse `sources` vide (l'application affiche automatiquement les liens vers les dictionnaires de référence)."
+        }
         LexiconKind::Conjugation => {
             "Conjugue le verbe saisi (ramène-le à son infinitif si une forme conjuguée est fournie) \
 dans TOUS les temps courants et littéraires du français, groupés dans `conjugation.moods` :\n\
@@ -158,6 +266,39 @@ Si le mot n'a pas de véritable antonyme, explique-le honnêtement dans `summary
 /// Construit le schéma JSON Gemini garantissant une sortie structurée pour le lexique.
 pub fn build_lexicon_schema(kind: LexiconKind) -> Value {
     match kind {
+        LexiconKind::Dictionary => json!({
+            "type": "OBJECT",
+            "properties": {
+                "summary": { "type": "STRING" },
+                "dictionary": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "headword": { "type": "STRING" },
+                        "part_of_speech": { "type": "STRING" },
+                        "gender": { "type": "STRING" },
+                        "pronunciation": { "type": "STRING" },
+                        "senses": {
+                            "type": "ARRAY",
+                            "items": {
+                                "type": "OBJECT",
+                                "properties": {
+                                    "number": { "type": "INTEGER" },
+                                    "register": { "type": "STRING" },
+                                    "domain": { "type": "STRING" },
+                                    "definition": { "type": "STRING" },
+                                    "example": { "type": "STRING" }
+                                },
+                                "required": ["number", "register", "domain", "definition", "example"]
+                            }
+                        },
+                        "expressions": { "type": "ARRAY", "items": { "type": "STRING" } },
+                        "usage_note": { "type": "STRING" }
+                    },
+                    "required": ["headword", "part_of_speech", "gender", "pronunciation", "senses", "expressions", "usage_note"]
+                }
+            },
+            "required": ["summary", "dictionary"]
+        }),
         LexiconKind::Conjugation => json!({
             "type": "OBJECT",
             "properties": {

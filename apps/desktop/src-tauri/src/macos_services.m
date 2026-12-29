@@ -31,6 +31,7 @@ static void plume_dispatch_pboard(NSPasteboard *pboard, const char *action) {
 - (void)plumeStrict:(NSPasteboard *)pboard userData:(NSString *)userData error:(NSString **)error;
 - (void)plumeStyleCheck:(NSPasteboard *)pboard userData:(NSString *)userData error:(NSString **)error;
 - (void)plumeReformulate:(NSPasteboard *)pboard userData:(NSString *)userData error:(NSString **)error;
+- (void)plumeDictionary:(NSPasteboard *)pboard userData:(NSString *)userData error:(NSString **)error;
 - (void)plumeConjugation:(NSPasteboard *)pboard userData:(NSString *)userData error:(NSString **)error;
 - (void)plumeSynonyms:(NSPasteboard *)pboard userData:(NSString *)userData error:(NSString **)error;
 - (void)plumeAntonyms:(NSPasteboard *)pboard userData:(NSString *)userData error:(NSString **)error;
@@ -55,6 +56,12 @@ static void plume_dispatch_pboard(NSPasteboard *pboard, const char *action) {
     (void)userData;
     (void)error;
     plume_dispatch_pboard(pboard, "reformulate");
+}
+
+- (void)plumeDictionary:(NSPasteboard *)pboard userData:(NSString *)userData error:(NSString **)error {
+    (void)userData;
+    (void)error;
+    plume_dispatch_pboard(pboard, "dictionary");
 }
 
 - (void)plumeConjugation:(NSPasteboard *)pboard userData:(NSString *)userData error:(NSString **)error {

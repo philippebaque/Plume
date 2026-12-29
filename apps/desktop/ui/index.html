@@ -68,6 +68,30 @@
       </div>
     </header>
 
+    <!-- Barre d'outils de langue (déplacée sous Correction stricte / Style & lourdeurs / Reformuler) -->
+    <nav class="lexicon-bar" aria-label="Outils de langue et d’orthographe">
+      <button id="rail-dictionary" class="lex-rail-btn lex-color-dictionary" type="button" data-lexicon="dictionary" title="Consulter la définition d’un mot (style Larousse / Le Robert) avec sources">
+        <span class="lex-rail-dot" aria-hidden="true"></span>
+        <span>Dictionnaire</span>
+      </button>
+      <button id="rail-conjugation" class="lex-rail-btn lex-color-conjugation" type="button" data-lexicon="conjugation" title="Conjuguer un verbe à tous les temps et voir l’usage des temps">
+        <span class="lex-rail-dot" aria-hidden="true"></span>
+        <span>Conjugaison</span>
+      </button>
+      <button id="rail-synonyms" class="lex-rail-btn lex-color-synonyms" type="button" data-lexicon="synonyms" title="Trouver des synonymes nuancés d’un mot">
+        <span class="lex-rail-dot" aria-hidden="true"></span>
+        <span>Synonymes</span>
+      </button>
+      <button id="rail-antonyms" class="lex-rail-btn lex-color-antonyms" type="button" data-lexicon="antonyms" title="Trouver les antonymes (contraires) d’un mot">
+        <span class="lex-rail-dot" aria-hidden="true"></span>
+        <span>Antonymes</span>
+      </button>
+      <button id="rail-etymology" class="lex-rail-btn lex-color-etymology" type="button" data-lexicon="etymology" title="Consulter l’étymologie si elle est pertinente">
+        <span class="lex-rail-dot" aria-hidden="true"></span>
+        <span>Étymologie</span>
+      </button>
+    </nav>
+
     <!-- Bandeau de mise à jour disponible -->
     <div id="update-banner" class="update-banner hidden" role="status">
       <span id="update-banner-text">Une nouvelle version de Plume est disponible.</span>
@@ -108,9 +132,8 @@
       </p>
     </section>
 
-    <!-- Espace de travail principal + onglets verticaux lexique à droite -->
-    <div class="workspace-frame">
-      <main class="workspace">
+    <!-- Espace de travail principal (pleine largeur) -->
+    <main class="workspace">
         <!-- Volet source -->
       <section class="pane pane-source">
         <div class="pane-header">
@@ -205,31 +228,11 @@
           </div>
         </div>
       </section>
-      </main>
-
-      <nav class="lexicon-rail" aria-label="Outils de langue et d’orthographe">
-        <button id="rail-conjugation" class="lex-rail-btn" type="button" data-lexicon="conjugation" title="Conjuguer un verbe à tous les temps et voir l’usage des temps">
-          <span class="lex-rail-dot" aria-hidden="true"></span>
-          <span>Conjugaison</span>
-        </button>
-        <button id="rail-synonyms" class="lex-rail-btn" type="button" data-lexicon="synonyms" title="Trouver des synonymes nuancés d’un mot">
-          <span class="lex-rail-dot" aria-hidden="true"></span>
-          <span>Synonymes</span>
-        </button>
-        <button id="rail-antonyms" class="lex-rail-btn" type="button" data-lexicon="antonyms" title="Trouver les antonymes (contraires) d’un mot">
-          <span class="lex-rail-dot" aria-hidden="true"></span>
-          <span>Antonymes</span>
-        </button>
-        <button id="rail-etymology" class="lex-rail-btn" type="button" data-lexicon="etymology" title="Consulter l’étymologie si elle est pertinente">
-          <span class="lex-rail-dot" aria-hidden="true"></span>
-          <span>Étymologie</span>
-        </button>
-      </nav>
-    </div>
+    </main>
 
     <!-- Pied de page discret : version, date et auteur -->
     <footer class="app-footer">
-      <span id="footer-version">Plume v0.2.5 · 2026-12-29</span>
+      <span id="footer-version">Plume v0.2.6 · 2026-12-29</span>
       <span class="footer-sep" aria-hidden="true">·</span>
       <span id="footer-author">Philippe BAQUE - philippe@baque.fr</span>
       <button id="btn-footer-updates" class="footer-link" type="button">Vérifier les mises à jour</button>
@@ -325,7 +328,7 @@
 
         <div class="update-box">
           <div class="update-box-row">
-            <span id="settings-update-status" class="field-hint">Version actuelle : v0.2.5 (2026-12-29)</span>
+            <span id="settings-update-status" class="field-hint">Version actuelle : v0.2.6 (2026-12-29)</span>
             <button id="btn-settings-check-update" type="button" class="secondary-btn compact-btn">Vérifier</button>
           </div>
         </div>
@@ -356,7 +359,7 @@
           <h3>Objectif</h3>
           <p>
             <strong>Plume</strong> est un assistant de relecture et de reformulation en français conçu pour nettoyer vos textes
-            sans dénaturer votre style. Il fonctionne depuis la <strong>barre des menus macOS</strong>, la
+            sans dénaturer votre style. Il fonctionne depuis la <strong>barre des menus macOS</strong>, le <strong>Dock macOS</strong>, la
             <strong>zone de notification Windows</strong> et l’<strong>extension Chrome</strong>.
           </p>
         </section>
@@ -367,9 +370,9 @@
             <li><strong>Correction stricte :</strong> corrige uniquement l’orthographe, la grammaire, la conjugaison et la typographie française (espaces insécables, guillemets, majuscules) et liste chaque correction.</li>
             <li><strong>Préserver le balisage :</strong> actif par défaut pour Markdown, LaTeX et HTML afin de ne corriger que le texte visible sans altérer les balises ni les commandes.</li>
             <li><strong>Style &amp; lourdeurs :</strong> signale les répétitions, phrases trop longues et tournures passives sans réécrire le texte, avec suggestions entre parenthèses.</li>
-            <li><strong>Reformuler :</strong> propose jusqu’à 6 registres au choix (<em>Plus clair</em>, <em>Plus précis</em>, <em>Plus formel</em>, <em>Professionnel</em>, <em>Familier</em>, <em>Plus technique</em>).</li>
-            <li><strong>Outils de langue (onglets verticaux à droite) :</strong> <em>Conjugaison</em> complète avec aide sur l’usage des temps en français (y compris hors-ligne), <em>Synonymes</em>, <em>Antonymes</em> et <em>Étymologie</em> lorsqu’elle est éclairante.</li>
-            <li><strong>Services macOS (clic droit dans Mail, Notes, Safari…) :</strong> sélectionnez du texte puis faites <em>Clic droit → Services → Plume — Corriger / Reformuler / Conjugaison / Synonymes / Antonymes / Étymologie</em>.</li>
+            <li><strong>Reformuler :</strong> propose jusqu’à 6 registres au choix (<em>Plus clair</em> coché par défaut pour des réponses rapides, plus 5 autres tons optionnels).</li>
+            <li><strong>Outils de langue (sous les modes) :</strong> <em>Dictionnaire</em> (définition structurée style Larousse / Le Robert avec liens vers les sources), <em>Conjugaison</em> complète avec aide sur l’usage des temps en français (y compris hors-ligne), <em>Synonymes</em>, <em>Antonymes</em> et <em>Étymologie</em> lorsqu’elle est éclairante.</li>
+            <li><strong>Services macOS (clic droit dans Mail, Notes, Safari…) :</strong> sélectionnez du texte puis faites <em>Clic droit → Services → Plume — Corriger / Reformuler / Dictionnaire / Conjugaison / Synonymes / Antonymes / Étymologie</em>.</li>
             <li><strong>Typo locale :</strong> vérifie instantanément hors-ligne les espaces insécables, les guillemets français et les virgules.</li>
           </ul>
         </section>
@@ -409,7 +412,7 @@
         <section class="help-section about-card">
           <div class="about-row">
             <strong>Version</strong>
-            <span id="about-version">v0.2.5</span>
+            <span id="about-version">v0.2.6</span>
           </div>
           <div class="about-row">
             <strong>Date de version</strong>
@@ -429,7 +432,7 @@
     </aside>
   </div>
 
-  <!-- Pop-up Lexique (Conjugaison, Synonymes, Antonymes, Étymologie) -->
+  <!-- Pop-up Lexique (Dictionnaire, Conjugaison, Synonymes, Antonymes, Étymologie) -->
   <div id="lexicon-backdrop" class="modal-backdrop centered hidden" aria-hidden="true">
     <section class="lexicon-modal" role="dialog" aria-modal="true" aria-labelledby="lexicon-title">
       <div class="drawer-header">
@@ -441,10 +444,11 @@
       </div>
 
       <div class="lex-tabs-bar" role="tablist" aria-label="Type de recherche">
-        <button class="lex-tab active" type="button" role="tab" aria-selected="true" data-lex-tab="conjugation">Conjugaison</button>
-        <button class="lex-tab" type="button" role="tab" aria-selected="false" data-lex-tab="synonyms">Synonymes</button>
-        <button class="lex-tab" type="button" role="tab" aria-selected="false" data-lex-tab="antonyms">Antonymes</button>
-        <button class="lex-tab" type="button" role="tab" aria-selected="false" data-lex-tab="etymology">Étymologie</button>
+        <button class="lex-tab active lex-color-dictionary" type="button" role="tab" aria-selected="true" data-lex-tab="dictionary">Dictionnaire</button>
+        <button class="lex-tab lex-color-conjugation" type="button" role="tab" aria-selected="false" data-lex-tab="conjugation">Conjugaison</button>
+        <button class="lex-tab lex-color-synonyms" type="button" role="tab" aria-selected="false" data-lex-tab="synonyms">Synonymes</button>
+        <button class="lex-tab lex-color-antonyms" type="button" role="tab" aria-selected="false" data-lex-tab="antonyms">Antonymes</button>
+        <button class="lex-tab lex-color-etymology" type="button" role="tab" aria-selected="false" data-lex-tab="etymology">Étymologie</button>
       </div>
 
       <form id="lexicon-form" class="lex-search-row">
@@ -452,14 +456,14 @@
           id="lexicon-input"
           class="lex-search-input"
           type="text"
-          placeholder="Saisissez un verbe (ex. parler, écrire, savoir, aller)…"
+          placeholder="Saisissez un mot (ex. plume, nuance, sérendipité)…"
           autocomplete="off"
         />
         <button id="btn-lexicon-search" type="submit" class="primary-btn">
           <span id="lexicon-spinner" class="btn-spinner hidden" aria-hidden="true"></span>
           <span>Rechercher</span>
         </button>
-        <button id="btn-tense-guide" type="button" class="secondary-btn compact-btn" aria-pressed="false" title="Afficher l’aide hors-ligne sur l’usage des temps en français">
+        <button id="btn-tense-guide" type="button" class="secondary-btn compact-btn hidden" aria-pressed="false" title="Afficher l’aide hors-ligne sur l’usage des temps en français">
           Usage des temps
         </button>
       </form>
@@ -468,9 +472,9 @@
         <div id="lexicon-error" class="banner banner-error hidden" role="alert"></div>
         <div id="lexicon-result" class="lex-result">
           <div id="lexicon-empty" class="empty-state">
-            <p id="lexicon-empty-title" class="empty-title">Conjugaison complète</p>
+            <p id="lexicon-empty-title" class="empty-title">Dictionnaire</p>
             <p id="lexicon-empty-desc" class="empty-desc">
-              Saisissez un verbe ci-dessus pour afficher tous ses temps avec l’explication de leur usage en français, ou consultez « Usage des temps » hors-ligne.
+              Saisissez un mot ci-dessus pour consulter sa définition structurée (nature, phonétique, sens numérotés, exemples, expressions) et les sources de référence.
             </p>
           </div>
         </div>

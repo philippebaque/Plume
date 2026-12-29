@@ -62,7 +62,7 @@ fn dispatch_action(action: String, text: String) {
                 serde_json::json!({ "text": text, "mode": action }),
             );
         }
-        "conjugation" | "synonyms" | "antonyms" | "etymology" => {
+        "dictionary" | "conjugation" | "synonyms" | "antonyms" | "etymology" => {
             let _ = app.emit(
                 "plume://lexicon-action",
                 serde_json::json!({ "word": text, "kind": action }),

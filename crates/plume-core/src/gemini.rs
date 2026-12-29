@@ -288,6 +288,8 @@ impl GeminiClient {
             #[serde(default)]
             summary: String,
             #[serde(default)]
+            dictionary: Option<crate::lexicon::DictionaryData>,
+            #[serde(default)]
             conjugation: Option<crate::lexicon::ConjugationData>,
             #[serde(default)]
             entries: Vec<crate::lexicon::LexicalEntry>,
@@ -296,10 +298,21 @@ impl GeminiClient {
         }
 
         let payload: LexiconPayload = parse_json_payload(model_text)?;
+        let dictionary = payload.dictionary.map(|mut d| {
+            let lookup_term = if !d.headword.trim().is_empty() {
+                d.headword.as_str()
+            } else {
+                word
+            };
+            d.sources = crate::lexicon::default_dictionary_sources(lookup_term);
+            d
+        });
+
         Ok(crate::lexicon::LexiconResponse {
             word: word.to_string(),
             kind: req.kind,
             summary: payload.summary,
+            dictionary,
             conjugation: payload.conjugation,
             entries: payload.entries,
             etymology: payload.etymology,

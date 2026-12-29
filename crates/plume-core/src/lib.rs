@@ -15,8 +15,9 @@ pub use config::{config_path, load_config, save_config};
 pub use diff::compute_word_diff;
 pub use gemini::GeminiClient;
 pub use lexicon::{
-    build_lexicon_instruction, build_lexicon_schema, ConjugationData, ConjugationMood,
-    ConjugationTense, EtymologyData, LexicalEntry, LexiconKind, LexiconRequest, LexiconResponse,
+    build_lexicon_instruction, build_lexicon_schema, default_dictionary_sources, ConjugationData,
+    ConjugationMood, ConjugationTense, DictionaryData, DictionarySense, DictionarySource,
+    EtymologyData, LexicalEntry, LexiconKind, LexiconRequest, LexiconResponse,
 };
 pub use markup::{detect_markup, resolve_markup, verify_markup_integrity};
 pub use prompts::{
@@ -149,6 +150,7 @@ mod tests {
     #[test]
     fn lexicon_prompts_and_schemas_cover_all_kinds() {
         for kind in [
+            LexiconKind::Dictionary,
             LexiconKind::Conjugation,
             LexiconKind::Synonyms,
             LexiconKind::Antonyms,
@@ -159,6 +161,12 @@ mod tests {
             assert!(!instr.is_empty());
             assert_eq!(schema["type"], "OBJECT");
         }
+        assert!(build_lexicon_instruction(LexiconKind::Dictionary).contains("Larousse"));
+        let sources = default_dictionary_sources("écrire");
+        assert_eq!(sources.len(), 5);
+        assert!(sources.iter().any(|s| s.name == "Larousse" && s.url.starts_with("https://www.larousse.fr/") && s.url.contains("%C3%A9crire")));
+        assert!(sources.iter().any(|s| s.name == "Le Robert"));
+        assert!(sources.iter().any(|s| s.name == "CNRTL / TLFi"));
         assert!(build_lexicon_instruction(LexiconKind::Conjugation).contains("Indicatif"));
         assert!(build_lexicon_instruction(LexiconKind::Etymology).contains("is_relevant"));
     }

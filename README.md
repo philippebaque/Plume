@@ -1,6 +1,6 @@
 # Plume — Correcteur & reformulation française
 
-**Version :** `v0.2.5` · **Date de version :** `2026-12-29`  
+**Version :** `v0.2.6` · **Date de version :** `2026-12-29`  
 **Auteur :** Philippe BAQUE - philippe@baque.fr
 
 Application de bureau (**Rust + Tauri 2**, présente dans le **Dock et la barre des menus macOS**, ainsi que dans la **zone de notification Windows**) accompagnée d'une **extension Chrome (Manifest V3)** pour corriger l'orthographe, la grammaire, la conjugaison, la ponctuation et la typographie française, et proposer des reformulations ciblées via **Google Gemini**.
@@ -13,17 +13,17 @@ Le but de **Plume** est d'offrir un **assistant de relecture et d'amélioration 
 
 - **Respecte votre style :** contrairement à un chatbot classique qui réécrit vos phrases « à sa sauce », Plume applique des consignes strictes de correcteur professionnel, liste chaque modification et montre un *diff* mot-à-mot.
 - **Protège vos documents techniques :** préserve intact le balisage **Markdown**, **LaTeX** et **HTML** en ne corrigeant que le texte visible.
-- **Outil de langue tout-en-un :** combine correction, détection de lourdeurs, reformulation ciblée, **conjugaison complète avec explication de l'usage des temps en français**, **synonymes**, **antonymes** et **étymologie** (uniquement quand elle éclaire le sens ou l'orthographe).
+- **Outil de langue tout-en-un :** combine correction, détection de lourdeurs, reformulation ciblée, **dictionnaire structuré** (style Larousse / Le Robert avec liens vers les sources), **conjugaison complète avec explication de l'usage des temps en français**, **synonymes**, **antonymes** et **étymologie** (uniquement quand elle éclaire le sens ou l'orthographe).
 - **Rapide et maîtrisé :** seul le ton **Plus clair** est activé par défaut pour des réponses plus rapides (les 5 autres tons s'activent en un clic), la typographie française de base fonctionne **hors-ligne**, et vous changez de **modèle Gemini** directement depuis la page principale (ou les Réglages).
 - **Respectueux de la vie privée :** votre clé API Gemini reste stockée localement (`0600` sous Unix) et aucun serveur tiers n'est interposé.
 
 ## Usage au quotidien
 
 1. **Corriger un texte ou une sélection :** sélectionnez du texte dans une application et utilisez un raccourci global (`⌘/Ctrl + Shift + E`, `Y` ou `R`), ou collez-le dans Plume.
-2. **Menu clic droit (Services macOS) :** dans **Mail**, **Notes**, **Safari** ou toute app macOS, sélectionnez un mot ou une phrase puis faites **Clic droit → Services → Plume — Corriger / Style & lourdeurs / Reformuler / Conjugaison / Synonymes / Antonymes / Étymologie**. Plume s'ouvre directement sur l'action demandée sans passer par le presse-papiers. *(Sur Windows, utilisez les raccourcis globaux `Ctrl+Shift+E/Y/R` ou le clic droit de l'extension Chrome/Edge, Windows ne proposant pas d'équivalent système aux Services macOS.)*
+2. **Menu clic droit (Services macOS) :** dans **Mail**, **Notes**, **Safari** ou toute app macOS, sélectionnez un mot ou une phrase puis faites **Clic droit → Services → Plume — Corriger / Style & lourdeurs / Reformuler / Dictionnaire / Conjugaison / Synonymes / Antonymes / Étymologie**. Plume s'ouvre directement sur l'action demandée sans passer par le presse-papiers. *(Sur Windows, utilisez les raccourcis globaux `Ctrl+Shift+E/Y/R` ou le clic droit de l'extension Chrome/Edge, Windows ne proposant pas d'équivalent système aux Services macOS.)*
 3. **Choisir le bon mode :** *Correction stricte* (nettoyage pur), *Style & lourdeurs* (alertes et alternatives entre parenthèses sans réécrire) ou *Reformuler* (*Plus clair* par défaut, plus 5 registres optionnels).
 4. **Changer de modèle ou de niveau de réflexion :** cliquez directement sur la pastille du modèle affichée en haut du volet résultat (ex. `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-helium`, `gemini-4-neon`) ou ajustez le niveau de réflexion (*Bas / Moyen / Élevé*) dans **Réglages**.
-5. **Consulter les outils de langue :** utilisez les onglets verticaux à droite de la fenêtre (**Conjugaison**, **Synonymes**, **Antonymes**, **Étymologie**) pour ouvrir un pop-up dédié (avec guide **Usage des temps** disponible hors-ligne).
+5. **Consulter les outils de langue :** utilisez la barre colorée placée sous les modes (**Dictionnaire**, **Conjugaison**, **Synonymes**, **Antonymes**, **Étymologie**) pour ouvrir un pop-up dédié (avec liens vers les dictionnaires de référence pour le Dictionnaire et guide **Usage des temps** hors-ligne pour la Conjugaison).
 6. **Appliquer en un clic :** copiez le résultat, remplacez directement votre sélection dans l'application d'origine, ou passez par l'extension Chrome (`Alt + Shift + P / Y / R` ou clic droit).
 
 ## Modes de relecture intégrés
@@ -37,7 +37,8 @@ Les instructions Gemini reproduisent fidèlement trois pratiques dédiées à un
 - **Vérification de style / lourdeurs**
   > « Signale les répétitions, les phrases trop longues ou les tournures passives sans réécrire le texte, et propose des alternatives entre parenthèses. »
 - **Reformulations multiples (6 tons)** : **Plus clair** (coché par défaut pour une réponse rapide), **Plus précis**, **Plus formel**, **Professionnel**, **Familier** et **Plus technique** (activables à la demande).
-- **Outils de langue (onglets verticaux à droite dans l'app desktop)** : pop-up dédié pour saisir un mot/verbe (ou utiliser la sélection courante) et consulter :
+- **Outils de langue (boutons colorés sous les modes dans l'app desktop)** : pop-up dédié pour saisir un mot/verbe (ou utiliser la sélection courante) et consulter :
+  - **Dictionnaire** : définition structurée (nature, genre, phonétique API, sens numérotés avec registres et exemples, expressions, remarque d'usage) et liens cliquables vers les **sources** (*Larousse*, *Le Robert*, *CNRTL / TLFi*, *Wiktionnaire*, *Académie française*),
   - **Conjugaison complète** dans tous les temps français, avec explication de l'usage de chaque temps (et un guide **Usage des temps** disponible hors-ligne),
   - **Synonymes** et **Antonymes** (avec registre, nuance et exemple),
   - **Étymologie** (uniquement détaillée lorsqu'elle est pertinente pour le sens ou l'orthographe, avec famille de mots cliquable).
@@ -69,7 +70,7 @@ Les instructions Gemini reproduisent fidèlement trois pratiques dédiées à un
 
 ```text
 .
-├── Cargo.toml                         # Workspace Rust v0.2.5 (default-members = plume-core)
+├── Cargo.toml                         # Workspace Rust v0.2.6 (default-members = plume-core)
 ├── crates/
 │   └── plume-core/                    # Moteur Rust pur : prompts, Gemini, balisage, typo FR, lexique, diff, updater, pont HTTP
 │       └── src/

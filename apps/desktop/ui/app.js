@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.2.5",
+    version: "0.2.6",
     release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -992,9 +992,16 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   });
 
   // =========================================================================
-  // Outils lexicaux : Conjugaison, Synonymes, Antonymes, Étymologie
+  // Outils lexicaux : Dictionnaire, Conjugaison, Synonymes, Antonymes, Étymologie
   // =========================================================================
   const LEXICON_META = {
+    dictionary: {
+      title: "Dictionnaire français",
+      placeholder: "Saisissez un mot (ex. plume, nuance, sérendipité)…",
+      emptyTitle: "Dictionnaire",
+      emptyDesc:
+        "Saisissez un mot ci-dessus pour consulter sa définition structurée (nature, phonétique, sens numérotés, exemples, expressions) et les sources de référence.",
+    },
     conjugation: {
       title: "Conjugaison complète",
       placeholder: "Saisissez un verbe (ex. parler, écrire, savoir, aller)…",
@@ -1124,7 +1131,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     result: document.getElementById("lexicon-result"),
   };
 
-  let currentLexKind = "conjugation";
+  let currentLexKind = "dictionary";
   let guideRendered = false;
   let hasLexResult = false;
 
@@ -1222,6 +1229,112 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     lexEl.provider.textContent = resp.provider || "";
     lexEl.provider.classList.remove("hidden");
     lexEl.error.classList.add("hidden");
+
+    if (resp.kind === "dictionary") {
+      const d = resp.dictionary;
+      if (!d || !d.senses || d.senses.length === 0) {
+        lexEl.result.innerHTML = `<div class="lex-summary-bar">${escapeHtml(resp.summary || "Aucune définition disponible pour ce terme.")}</div>`;
+        syncLexEmptyState();
+        return;
+      }
+      const headword = d.headword || resp.word;
+      const posLabel = [d.part_of_speech, d.gender].filter(Boolean).join(" · ");
+      const enc = encodeURIComponent(String(headword).trim().toLowerCase());
+      const fallbackSources = [
+        { name: "Larousse", note: "Dictionnaire de français", url: `https://www.larousse.fr/dictionnaires/francais/${enc}` },
+        { name: "Le Robert", note: "Dico en ligne", url: `https://dictionnaire.lerobert.com/definition/${enc}` },
+        { name: "CNRTL / TLFi", note: "Trésor de la langue française", url: `https://www.cnrtl.fr/definition/${enc}` },
+        { name: "Wiktionnaire", note: "Collaboratif francophone", url: `https://fr.wiktionary.org/wiki/${enc}` },
+        { name: "Académie française", note: "9e édition", url: `https://www.dictionnaire-academie.fr/article/${enc}` },
+      ];
+      const sources = Array.isArray(d.sources) && d.sources.length ? d.sources : fallbackSources;
+
+      lexEl.result.innerHTML = `
+        <article class="dict-card">
+          <header class="dict-head">
+            <h3 class="dict-headword">${escapeHtml(headword)}</h3>
+            ${d.pronunciation ? `<span class="dict-phonetic">${escapeHtml(d.pronunciation)}</span>` : ""}
+            ${posLabel ? `<span class="dict-pos-badge">${escapeHtml(posLabel)}</span>` : ""}
+          </header>
+          ${resp.summary ? `<p class="item-reason" style="margin:0;font-size:12.5px;">${escapeHtml(resp.summary)}</p>` : ""}
+          <ol class="dict-senses">
+            ${d.senses
+              .map(
+                (s, idx) => `
+                <li class="dict-sense">
+                  <span class="dict-sense-num">${escapeHtml(s.number || idx + 1)}</span>
+                  <div class="dict-sense-body">
+                    ${
+                      s.register || s.domain
+                        ? `<div class="dict-sense-meta">
+                            ${s.register ? `<span class="cat-badge ok">${escapeHtml(s.register)}</span>` : ""}
+                            ${s.domain ? `<span class="meta-pill">${escapeHtml(s.domain)}</span>` : ""}
+                          </div>`
+                        : ""
+                    }
+                    <p class="dict-sense-def">${escapeHtml(s.definition)}</p>
+                    ${s.example ? `<p class="dict-sense-ex">«\u00A0${escapeHtml(s.example)}\u00A0»</p>` : ""}
+                  </div>
+                </li>`
+              )
+              .join("")}
+          </ol>
+          ${
+            d.expressions && d.expressions.length
+              ? `<div>
+                  <div class="pane-label" style="margin-bottom:4px;">Locutions &amp; expressions</div>
+                  <ul class="dict-expressions-list">
+                    ${d.expressions.map((ex) => `<li>${escapeHtml(ex)}</li>`).join("")}
+                  </ul>
+                </div>`
+              : ""
+          }
+          ${
+            d.usage_note
+              ? `<div class="info-note"><strong>Remarque d’usage :</strong> ${escapeHtml(d.usage_note)}</div>`
+              : ""
+          }
+          <footer class="dict-sources-box" aria-label="Sources lexicographiques">
+            <h4 class="dict-sources-title">Sources &amp; vérification</h4>
+            <div class="dict-sources-links">
+              ${sources
+                .map(
+                  (src) => `
+                  <a href="${escapeHtml(src.url)}" class="dict-source-link" data-dict-url="${escapeHtml(src.url)}" title="${escapeHtml(src.note || src.name)}">
+                    <span>${escapeHtml(src.name)}</span>
+                    <span aria-hidden="true">↗</span>
+                  </a>`
+                )
+                .join("")}
+            </div>
+            <p class="dict-sources-note">
+              Définition de synthèse rédigée par ${escapeHtml(resp.provider || "Gemini")} (non copiée depuis un dictionnaire protégé).
+              Consultez les liens ci-dessus pour vérifier l’entrée dans les dictionnaires français de référence.
+            </p>
+          </footer>
+        </article>
+      `;
+
+      lexEl.result.querySelectorAll("[data-dict-url]").forEach((link) => {
+        link.addEventListener("click", async (e) => {
+          e.preventDefault();
+          const url = link.dataset.dictUrl;
+          if (!url || !url.startsWith("https://")) return;
+          if (isTauri) {
+            try {
+              await invoke("open_external_url", { url });
+            } catch (err) {
+              showError(String(err));
+            }
+          } else {
+            window.open(url, "_blank", "noopener");
+          }
+        });
+      });
+
+      syncLexEmptyState();
+      return;
+    }
 
     if (resp.kind === "conjugation") {
       const c = resp.conjugation;
