@@ -8,8 +8,8 @@ use crate::diff::compute_word_diff;
 use crate::markup::{resolve_markup, verify_markup_integrity};
 use crate::prompts::{build_response_schema, build_system_instruction};
 use crate::types::{
-    CorrectionItem, ProcessRequest, ProcessResponse, ProviderAttempt, ReformulationItem,
-    ThinkingLevel,
+    CorrectionItem, ProcessRequest, ProcessResponse, ProviderAttempt, ProviderId, ProviderOrder,
+    ReformulationItem, ThinkingLevel,
 };
 use crate::PlumeError;
 
@@ -20,13 +20,14 @@ use crate::fallback::{
     FallbackConfig, FallbackProvider,
 };
 
-/// Client HTTP asynchrone pour l'API Google Gemini avec chaîne de secours Mistral AI (1) et Groq (2).
+/// Client HTTP asynchrone orchestrant la chaîne Mistral AI / Google Gemini / Groq selon l'ordre configuré.
 #[derive(Clone)]
 pub struct GeminiClient {
     http: Client,
     api_key: String,
     default_model: String,
     default_thinking_level: ThinkingLevel,
+    provider_order: ProviderOrder,
     fallback: FallbackConfig,
 }
 
@@ -81,12 +82,18 @@ impl GeminiClient {
             api_key: api_key.into().trim().to_string(),
             default_model: normalize_model_name(&default_model.into()),
             default_thinking_level: ThinkingLevel::default(),
+            provider_order: ProviderOrder::default(),
             fallback: FallbackConfig::default(),
         }
     }
 
     pub fn with_thinking_level(mut self, level: ThinkingLevel) -> Self {
         self.default_thinking_level = level;
+        self
+    }
+
+    pub fn with_provider_order(mut self, order: ProviderOrder) -> Self {
+        self.provider_order = order;
         self
     }
 
@@ -299,10 +306,8 @@ impl GeminiClient {
         Ok(response)
     }
 
-    /// Chaîne complète à 3 niveaux :
-    /// Principal : Gemini (relances rapides + modèles standard non-payants)
-    /// Secours 1 : Mistral AI (`mistral-small-latest`)
-    /// Secours 2 : Groq (`openai/gpt-oss-120b` puis modèles actifs Groq)
+    /// Exécute la chaîne selon `self.provider_order` (défaut : Mistral AI → Gemini → Groq).
+    /// Tout fournisseur sans clé API renseignée est automatiquement ignoré.
     async fn execute_provider_chain<F>(
         &self,
         requested_model: &str,
@@ -317,219 +322,259 @@ impl GeminiClient {
     {
         let mut errors: Vec<String> = Vec::new();
         let mut attempts: Vec<ProviderAttempt> = Vec::new();
-        let has_external_fallback = self.fallback.has_any();
 
-        // 1. Principal : Google Gemini
-        if !self.api_key.is_empty() {
-            let body = json!({
-                "system_instruction": {
-                    "parts": [{ "text": system_instruction }]
-                },
-                "contents": [{
-                    "role": "user",
-                    "parts": [{ "text": user_prompt }]
-                }],
-                "generationConfig": {
-                    "responseMimeType": "application/json",
-                    "responseSchema": response_schema,
-                    "thinkingConfig": {
-                        "thinkingLevel": thinking_level.as_api_str()
-                    }
-                }
-            });
+        // Conserve uniquement les fournisseurs disposant d'une clé API configurée.
+        let active_chain: Vec<ProviderId> = self
+            .provider_order
+            .sequence()
+            .into_iter()
+            .filter(|id| match id {
+                ProviderId::Mistral => !self.fallback.mistral_api_key.trim().is_empty(),
+                ProviderId::Gemini => !self.api_key.is_empty(),
+                ProviderId::Groq => !self.fallback.groq_api_key.trim().is_empty(),
+            })
+            .collect();
 
-            match self
-                .send_with_retry_and_fallback(
-                    requested_model,
-                    &body,
-                    has_external_fallback,
-                    &mut attempts,
-                    on_trace,
-                )
-                .await
-            {
-                Ok((used_model, raw_text)) => {
-                    let envelope: GeminiEnvelope = serde_json::from_str(&raw_text).map_err(|e| {
-                        PlumeError::InvalidResponse(format!("Enveloppe JSON invalide : {e}"))
-                    })?;
-                    let model_text = envelope
-                        .candidates
-                        .first()
-                        .and_then(|c| c.content.parts.first())
-                        .map(|p| p.text.clone())
-                        .ok_or_else(|| {
-                            PlumeError::InvalidResponse("Réponse Gemini vide.".to_string())
-                        })?;
-                    let warning = if used_model != requested_model {
-                        Some(format!(
-                            "Le modèle choisi ({requested_model}) était temporairement surchargé : la réponse a été générée automatiquement avec {used_model}."
-                        ))
-                    } else {
-                        None
-                    };
-                    return Ok((format!("gemini:{used_model}"), model_text, warning, attempts));
-                }
-                Err(err) => {
-                    if !has_external_fallback {
-                        return Err(err);
-                    }
-                    errors.push(err.to_string());
-                }
-            }
+        if active_chain.is_empty() {
+            return Err(PlumeError::MissingApiKey);
         }
 
-        // 2. Secours 1 : Mistral AI (idéal pour la qualité orthographique/typographique française)
-        let mistral_key = self.fallback.mistral_api_key.trim();
-        if !mistral_key.is_empty() {
-            let mistral_model = self.fallback.mistral_model_or_default();
-            let idx = attempts.len();
-            attempts.push(ProviderAttempt {
-                provider: "Mistral AI".to_string(),
-                model: mistral_model.clone(),
-                tier: "secours 1".to_string(),
-                attempt: 1,
-                status: "trying".to_string(),
-                code: None,
-                elapsed_ms: 0,
-                detail: String::new(),
-            });
-            on_trace(&attempts);
-            let started = Instant::now();
+        let mut failed_providers: Vec<&'static str> = Vec::new();
 
-            match call_openai_compatible_json_detailed(
-                &self.http,
-                FallbackProvider::Mistral,
-                mistral_key,
-                &mistral_model,
-                system_instruction,
-                response_schema,
-                user_prompt,
-                25,
-            )
-            .await
-            {
-                Ok(model_text) => {
-                    attempts[idx].status = "ok".to_string();
-                    attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
-                    attempts[idx].detail = "OK".to_string();
-                    on_trace(&attempts);
-                    let warning = if !self.api_key.is_empty() {
-                        Some(format!(
-                            "Gemini était temporairement indisponible : réponse générée via le secours 1 (Mistral AI — {mistral_model})."
-                        ))
-                    } else {
-                        None
-                    };
-                    return Ok((
-                        format!("mistral:{mistral_model}"),
-                        model_text,
-                        warning,
-                        attempts,
-                    ));
-                }
-                Err(call_err) => {
-                    attempts[idx].status = if call_err.is_timeout {
-                        "timeout".to_string()
-                    } else {
-                        "error".to_string()
-                    };
-                    attempts[idx].code = call_err.code;
-                    attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
-                    attempts[idx].detail = call_err.short_reason.clone();
-                    on_trace(&attempts);
-                    errors.push(call_err.error.to_string());
-                }
-            }
-        }
+        for (pos, provider_id) in active_chain.iter().copied().enumerate() {
+            let tier_label = match pos {
+                0 => "principal",
+                1 => "secours 1",
+                _ => "secours 2",
+            };
+            let has_more_providers = pos + 1 < active_chain.len();
 
-        // 3. Secours 2 : Groq (inférence ultra rapide)
-        let groq_key = self.fallback.groq_api_key.trim();
-        if !groq_key.is_empty() {
-            let configured = self.fallback.groq_model_or_default();
-            let groq_chain = build_groq_model_chain(&configured);
-            let mut groq_last: Option<PlumeError> = None;
-            for (g_idx, groq_model) in groq_chain.into_iter().enumerate() {
-                let idx = attempts.len();
-                attempts.push(ProviderAttempt {
-                    provider: "Groq".to_string(),
-                    model: groq_model.clone(),
-                    tier: "secours 2".to_string(),
-                    attempt: g_idx + 1,
-                    status: "trying".to_string(),
-                    code: None,
-                    elapsed_ms: 0,
-                    detail: String::new(),
-                });
-                on_trace(&attempts);
-                let started = Instant::now();
+            match provider_id {
+                ProviderId::Gemini => {
+                    let body = json!({
+                        "system_instruction": {
+                            "parts": [{ "text": system_instruction }]
+                        },
+                        "contents": [{
+                            "role": "user",
+                            "parts": [{ "text": user_prompt }]
+                        }],
+                        "generationConfig": {
+                            "responseMimeType": "application/json",
+                            "responseSchema": response_schema,
+                            "thinkingConfig": {
+                                "thinkingLevel": thinking_level.as_api_str()
+                            }
+                        }
+                    });
 
-                match call_openai_compatible_json_detailed(
-                    &self.http,
-                    FallbackProvider::Groq,
-                    groq_key,
-                    &groq_model,
-                    system_instruction,
-                    response_schema,
-                    user_prompt,
-                    20,
-                )
-                .await
-                {
-                    Ok(model_text) => {
-                        attempts[idx].status = "ok".to_string();
-                        attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
-                        attempts[idx].detail = "OK".to_string();
-                        on_trace(&attempts);
-                        let warning = if !self.api_key.is_empty() || !mistral_key.is_empty() {
-                            Some(format!(
-                                "Gemini/Mistral indisponibles : réponse générée via le secours 2 (Groq — {groq_model})."
-                            ))
-                        } else {
-                            None
-                        };
-                        return Ok((
-                            format!("groq:{groq_model}"),
-                            model_text,
-                            warning,
-                            attempts,
-                        ));
-                    }
-                    Err(call_err) => {
-                        attempts[idx].status = if call_err.is_timeout {
-                            "timeout".to_string()
-                        } else {
-                            "error".to_string()
-                        };
-                        attempts[idx].code = call_err.code;
-                        attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
-                        attempts[idx].detail = call_err.short_reason.clone();
-                        on_trace(&attempts);
-
-                        let msg = call_err.error.to_string();
-                        let try_next = call_err.is_timeout
-                            || msg.contains("introuvable")
-                            || msg.contains("déprécié")
-                            || msg.contains("surchargé");
-                        groq_last = Some(call_err.error);
-                        if !try_next {
-                            break;
+                    match self
+                        .send_with_retry_and_fallback(
+                            requested_model,
+                            &body,
+                            has_more_providers,
+                            tier_label,
+                            &mut attempts,
+                            on_trace,
+                        )
+                        .await
+                    {
+                        Ok((used_model, raw_text)) => {
+                            let envelope: GeminiEnvelope = serde_json::from_str(&raw_text)
+                                .map_err(|e| {
+                                    PlumeError::InvalidResponse(format!(
+                                        "Enveloppe JSON invalide : {e}"
+                                    ))
+                                })?;
+                            let model_text = envelope
+                                .candidates
+                                .first()
+                                .and_then(|c| c.content.parts.first())
+                                .map(|p| p.text.clone())
+                                .ok_or_else(|| {
+                                    PlumeError::InvalidResponse("Réponse Gemini vide.".to_string())
+                                })?;
+                            let warning = if !failed_providers.is_empty() {
+                                Some(format!(
+                                    "{} indisponible(s) : réponse générée via le {tier_label} (Gemini — {used_model}).",
+                                    failed_providers.join(" / ")
+                                ))
+                            } else if used_model != requested_model {
+                                Some(format!(
+                                    "Le modèle choisi ({requested_model}) était temporairement surchargé : la réponse a été générée automatiquement avec {used_model}."
+                                ))
+                            } else {
+                                None
+                            };
+                            return Ok((
+                                format!("gemini:{used_model}"),
+                                model_text,
+                                warning,
+                                attempts,
+                            ));
+                        }
+                        Err(err) => {
+                            if !has_more_providers && errors.is_empty() {
+                                return Err(err);
+                            }
+                            failed_providers.push("Gemini");
+                            errors.push(err.to_string());
                         }
                     }
                 }
-            }
-            if let Some(err) = groq_last {
-                errors.push(err.to_string());
+
+                ProviderId::Mistral => {
+                    let mistral_key = self.fallback.mistral_api_key.trim();
+                    let mistral_model = self.fallback.mistral_model_or_default();
+                    let idx = attempts.len();
+                    attempts.push(ProviderAttempt {
+                        provider: "Mistral AI".to_string(),
+                        model: mistral_model.clone(),
+                        tier: tier_label.to_string(),
+                        attempt: 1,
+                        status: "trying".to_string(),
+                        code: None,
+                        elapsed_ms: 0,
+                        detail: String::new(),
+                    });
+                    on_trace(&attempts);
+                    let started = Instant::now();
+
+                    match call_openai_compatible_json_detailed(
+                        &self.http,
+                        FallbackProvider::Mistral,
+                        mistral_key,
+                        &mistral_model,
+                        system_instruction,
+                        response_schema,
+                        user_prompt,
+                        25,
+                    )
+                    .await
+                    {
+                        Ok(model_text) => {
+                            attempts[idx].status = "ok".to_string();
+                            attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
+                            attempts[idx].detail = "OK".to_string();
+                            on_trace(&attempts);
+                            let warning = if !failed_providers.is_empty() {
+                                Some(format!(
+                                    "{} indisponible(s) : réponse générée via le {tier_label} (Mistral AI — {mistral_model}).",
+                                    failed_providers.join(" / ")
+                                ))
+                            } else {
+                                None
+                            };
+                            return Ok((
+                                format!("mistral:{mistral_model}"),
+                                model_text,
+                                warning,
+                                attempts,
+                            ));
+                        }
+                        Err(call_err) => {
+                            attempts[idx].status = if call_err.is_timeout {
+                                "timeout".to_string()
+                            } else {
+                                "error".to_string()
+                            };
+                            attempts[idx].code = call_err.code;
+                            attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
+                            attempts[idx].detail = call_err.short_reason.clone();
+                            on_trace(&attempts);
+                            failed_providers.push("Mistral AI");
+                            errors.push(call_err.error.to_string());
+                        }
+                    }
+                }
+
+                ProviderId::Groq => {
+                    let groq_key = self.fallback.groq_api_key.trim();
+                    let configured = self.fallback.groq_model_or_default();
+                    let groq_chain = build_groq_model_chain(&configured);
+                    let mut groq_last: Option<PlumeError> = None;
+                    for (g_idx, groq_model) in groq_chain.into_iter().enumerate() {
+                        let idx = attempts.len();
+                        attempts.push(ProviderAttempt {
+                            provider: "Groq".to_string(),
+                            model: groq_model.clone(),
+                            tier: tier_label.to_string(),
+                            attempt: g_idx + 1,
+                            status: "trying".to_string(),
+                            code: None,
+                            elapsed_ms: 0,
+                            detail: String::new(),
+                        });
+                        on_trace(&attempts);
+                        let started = Instant::now();
+
+                        match call_openai_compatible_json_detailed(
+                            &self.http,
+                            FallbackProvider::Groq,
+                            groq_key,
+                            &groq_model,
+                            system_instruction,
+                            response_schema,
+                            user_prompt,
+                            20,
+                        )
+                        .await
+                        {
+                            Ok(model_text) => {
+                                attempts[idx].status = "ok".to_string();
+                                attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
+                                attempts[idx].detail = "OK".to_string();
+                                on_trace(&attempts);
+                                let warning = if !failed_providers.is_empty() {
+                                    Some(format!(
+                                        "{} indisponible(s) : réponse générée via le {tier_label} (Groq — {groq_model}).",
+                                        failed_providers.join(" / ")
+                                    ))
+                                } else {
+                                    None
+                                };
+                                return Ok((
+                                    format!("groq:{groq_model}"),
+                                    model_text,
+                                    warning,
+                                    attempts,
+                                ));
+                            }
+                            Err(call_err) => {
+                                attempts[idx].status = if call_err.is_timeout {
+                                    "timeout".to_string()
+                                } else {
+                                    "error".to_string()
+                                };
+                                attempts[idx].code = call_err.code;
+                                attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
+                                attempts[idx].detail = call_err.short_reason.clone();
+                                on_trace(&attempts);
+
+                                let msg = call_err.error.to_string();
+                                let try_next = call_err.is_timeout
+                                    || msg.contains("introuvable")
+                                    || msg.contains("déprécié")
+                                    || msg.contains("surchargé");
+                                groq_last = Some(call_err.error);
+                                if !try_next {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    failed_providers.push("Groq");
+                    if let Some(err) = groq_last {
+                        errors.push(err.to_string());
+                    }
+                }
             }
         }
 
-        Err(PlumeError::Api(if errors.is_empty() {
-            "Aucune clé API configurée (Gemini, Mistral AI ou Groq).".to_string()
-        } else {
-            format!(
-                "Tous les fournisseurs de la chaîne ont échoué : {}",
-                errors.join(" | ")
-            )
-        }))
+        Err(PlumeError::Api(format!(
+            "Tous les fournisseurs de la chaîne ont échoué : {}",
+            errors.join(" | ")
+        )))
     }
 
     async fn send_once(
@@ -569,12 +614,13 @@ impl GeminiClient {
         Err((status, api_msg, false, status == 504))
     }
 
-    /// Tente la requête sur Gemini (relances rapides et timeout plus court si Mistral/Groq sont configurés).
+    /// Tente la requête sur Gemini (relances rapides et timeout plus court si un autre fournisseur suit).
     async fn send_with_retry_and_fallback<F>(
         &self,
         requested_model: &str,
         body: &Value,
         fast_fail_for_external: bool,
+        base_tier: &str,
         attempts: &mut Vec<ProviderAttempt>,
         on_trace: &mut F,
     ) -> Result<(String, String), PlumeError>
@@ -583,7 +629,7 @@ impl GeminiClient {
     {
         let mut chain = build_fallback_chain(requested_model);
         if fast_fail_for_external && chain.len() > 2 {
-            // Garde le modèle demandé + 1 modèle Gemini de secours avant de basculer vite sur Mistral / Groq.
+            // Garde le modèle demandé + 1 modèle Gemini de secours avant de basculer vite sur le suivant.
             chain.truncate(2);
         }
         let per_attempt_timeout_secs = if fast_fail_for_external { 20 } else { 45 };
@@ -596,7 +642,7 @@ impl GeminiClient {
                 1
             };
             let tier = if model_idx == 0 {
-                "principal"
+                base_tier
             } else {
                 "secours Gemini"
             };

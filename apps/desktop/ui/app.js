@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.3.1",
+    version: "0.3.2",
     release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -47,6 +47,7 @@
 Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit être exécutée avant de pousser les modifications. Pour les rapports **LaTeX**, la formule $\\frac{a}{b}$ reste intacte.`;
 
   let currentMode = "strict";
+  let activeProviderOrder = "mistral_gemini_groq";
   let lastResponse = null;
   let toastTimer = null;
   let pendingUpdateUrl = null;
@@ -90,6 +91,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     btnCloseSettings: document.getElementById("btn-close-settings"),
     settingsBackdrop: document.getElementById("settings-backdrop"),
     settingsForm: document.getElementById("settings-form"),
+    cfgProviderOrder: document.getElementById("cfg-provider-order"),
     cfgApiKey: document.getElementById("cfg-api-key"),
     cfgKeyStatus: document.getElementById("cfg-key-status"),
     cfgModel: document.getElementById("cfg-model"),
@@ -738,16 +740,9 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     }
   }
 
-  async function runGemini() {
-    const text = el.input.value;
-    if (!text.trim()) {
-      showError("Saisissez ou collez d’abord un texte à corriger.");
-      return;
-    }
-    clearBanners();
-    setLoading(true);
-    renderProviderTrace("main", [
-      {
+  function initialTryingEntry() {
+    if (activeProviderOrder === "gemini_mistral_groq") {
+      return {
         provider: "Gemini",
         model: activeModel,
         tier: "principal",
@@ -756,8 +751,41 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         code: null,
         elapsed_ms: 0,
         detail: "",
-      },
-    ]);
+      };
+    }
+    if (activeProviderOrder === "groq_gemini_mistral") {
+      return {
+        provider: "Groq",
+        model: (el.cfgGroqModel && el.cfgGroqModel.value.trim()) || "openai/gpt-oss-120b",
+        tier: "principal",
+        attempt: 1,
+        status: "trying",
+        code: null,
+        elapsed_ms: 0,
+        detail: "",
+      };
+    }
+    return {
+      provider: "Mistral AI",
+      model: (el.cfgMistralModel && el.cfgMistralModel.value.trim()) || "mistral-small-latest",
+      tier: "principal",
+      attempt: 1,
+      status: "trying",
+      code: null,
+      elapsed_ms: 0,
+      detail: "",
+    };
+  }
+
+  async function runGemini() {
+    const text = el.input.value;
+    if (!text.trim()) {
+      showError("Saisissez ou collez d’abord un texte à corriger.");
+      return;
+    }
+    clearBanners();
+    setLoading(true);
+    renderProviderTrace("main", [initialTryingEntry()]);
     try {
       const request = {
         text,
@@ -914,6 +942,10 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       const [info, cfg] = await Promise.all([invoke("get_app_info"), invoke("get_config")]);
       applyAppInfo(info);
       syncModelSelectors(cfg.model || "gemini-3.5-flash-lite");
+      activeProviderOrder = cfg.provider_order || "mistral_gemini_groq";
+      if (el.cfgProviderOrder) {
+        el.cfgProviderOrder.value = activeProviderOrder;
+      }
       el.cfgThinkingLevel.value = cfg.thinking_level || "low";
       if (!el.cfgThinkingLevel.value) el.cfgThinkingLevel.value = "low";
       el.cfgShortcut.value = cfg.shortcut || "CommandOrControl+Shift+E";
@@ -928,7 +960,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       el.cfgKeyStatus.classList.toggle("key-ok", Boolean(cfg.has_api_key));
       el.cfgKeyStatus.textContent = cfg.has_api_key
         ? `✓ Clé enregistrée (${cfg.api_key_masked}). Laissez ce champ vide pour la conserver.`
-        : "Aucune clé API Gemini configurée pour le moment.";
+        : "Aucune clé API Gemini configurée (ignoré automatiquement si vide).";
 
       if (el.cfgMistralModel) {
         el.cfgMistralModel.value = cfg.mistral_model || "mistral-small-latest";
@@ -937,7 +969,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         el.cfgMistralStatus.classList.toggle("key-ok", Boolean(cfg.has_mistral_key));
         el.cfgMistralStatus.textContent = cfg.has_mistral_key
           ? `✓ Clé Mistral enregistrée (${cfg.mistral_key_masked}). Laissez vide pour la conserver.`
-          : "Optionnel : prend le relais si Gemini est surchargé (qualité française élevée).";
+          : "Priorité française élevée (ignoré automatiquement si la clé est vide).";
       }
       if (el.cfgGroqModel) {
         el.cfgGroqModel.value = cfg.groq_model || "openai/gpt-oss-120b";
@@ -946,7 +978,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         el.cfgGroqStatus.classList.toggle("key-ok", Boolean(cfg.has_groq_key));
         el.cfgGroqStatus.textContent = cfg.has_groq_key
           ? `✓ Clé Groq enregistrée (${cfg.groq_key_masked}). Laissez vide pour la conserver.`
-          : "Optionnel : relais ultra rapide si Gemini et Mistral sont indisponibles.";
+          : "Filet de sécurité ultra rapide (ignoré automatiquement si la clé est vide).";
       }
 
       const scStrict = formatShortcutDisplay(el.cfgShortcut.value);
@@ -1089,6 +1121,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     }
     try {
       await invoke("update_config", {
+        providerOrder: el.cfgProviderOrder ? el.cfgProviderOrder.value : "mistral_gemini_groq",
         newApiKey: el.cfgApiKey.value.trim() || null,
         model: el.cfgModel.value,
         thinkingLevel: el.cfgThinkingLevel.value,
@@ -1750,18 +1783,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     lexEl.error.classList.add("hidden");
     lexEl.searchBtn.disabled = true;
     lexEl.spinner.classList.remove("hidden");
-    renderProviderTrace("lexicon", [
-      {
-        provider: "Gemini",
-        model: activeModel,
-        tier: "principal",
-        attempt: 1,
-        status: "trying",
-        code: null,
-        elapsed_ms: 0,
-        detail: "",
-      },
-    ]);
+    renderProviderTrace("lexicon", [initialTryingEntry()]);
     try {
       const request = { word, kind: currentLexKind, model: activeModel };
       let resp;

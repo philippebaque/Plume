@@ -231,9 +231,51 @@ pub struct ProcessResponse {
     pub attempts: Vec<ProviderAttempt>,
 }
 
+/// Identifiant d'un assistant IA dans la chaîne de priorité.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderId {
+    Mistral,
+    Gemini,
+    Groq,
+}
+
+/// Ordre de priorité des assistants IA (les fournisseurs sans clé API sont ignorés automatiquement).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderOrder {
+    /// Mistral AI → Gemini → Groq (défaut recommandé pour le français au quotidien).
+    #[default]
+    MistralGeminiGroq,
+    /// Gemini → Mistral AI → Groq (textes très longs ou confidentiels avec compte pro/facturé).
+    GeminiMistralGroq,
+    /// Groq → Gemini → Mistral AI (ultra rapide / confidentiel sans Mistral gratuit).
+    GroqGeminiMistral,
+}
+
+impl ProviderOrder {
+    pub fn sequence(self) -> [ProviderId; 3] {
+        match self {
+            Self::MistralGeminiGroq => [ProviderId::Mistral, ProviderId::Gemini, ProviderId::Groq],
+            Self::GeminiMistralGroq => [ProviderId::Gemini, ProviderId::Mistral, ProviderId::Groq],
+            Self::GroqGeminiMistral => [ProviderId::Groq, ProviderId::Gemini, ProviderId::Mistral],
+        }
+    }
+
+    pub fn label_fr(self) -> &'static str {
+        match self {
+            Self::MistralGeminiGroq => "Mistral AI → Gemini → Groq",
+            Self::GeminiMistralGroq => "Gemini → Mistral AI → Groq",
+            Self::GroqGeminiMistral => "Groq → Gemini → Mistral AI",
+        }
+    }
+}
+
 /// Configuration persistée de Plume.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlumeConfig {
+    /// Ordre de priorité entre Mistral AI, Gemini et Groq.
+    #[serde(default)]
+    pub provider_order: ProviderOrder,
     #[serde(default)]
     pub gemini_api_key: String,
     #[serde(default = "default_model")]
@@ -241,16 +283,16 @@ pub struct PlumeConfig {
     /// Niveau de réflexion (Bas / Moyen / Élevé) envoyé à Gemini.
     #[serde(default)]
     pub thinking_level: ThinkingLevel,
-    /// Clé API Mistral AI (Secours 1).
+    /// Clé API Mistral AI.
     #[serde(default)]
     pub mistral_api_key: String,
-    /// Modèle Mistral AI utilisé en secours 1.
+    /// Modèle Mistral AI utilisé dans la chaîne.
     #[serde(default = "default_mistral_model")]
     pub mistral_model: String,
-    /// Clé API Groq (Secours 2).
+    /// Clé API Groq.
     #[serde(default)]
     pub groq_api_key: String,
-    /// Modèle Groq utilisé en secours 2.
+    /// Modèle Groq utilisé dans la chaîne.
     #[serde(default = "default_groq_model")]
     pub groq_model: String,
     /// Raccourci global pour capturer et corriger la sélection (mode strict).
@@ -311,6 +353,7 @@ fn default_bridge_port() -> u16 {
 impl Default for PlumeConfig {
     fn default() -> Self {
         Self {
+            provider_order: ProviderOrder::default(),
             gemini_api_key: std::env::var("GEMINI_API_KEY").unwrap_or_default(),
             model: default_model(),
             thinking_level: ThinkingLevel::default(),

@@ -9,7 +9,7 @@ use std::sync::{Arc, RwLock};
 use plume_core::{
     app_info, check_for_updates, load_config, process_local_typography, save_config, serve_bridge,
     AppInfo, FallbackConfig, GeminiClient, LexiconRequest, LexiconResponse, MarkupFormat,
-    PlumeConfig, ProcessRequest, ProcessResponse, ThinkingLevel, UpdateInfo,
+    PlumeConfig, ProcessRequest, ProcessResponse, ProviderOrder, ThinkingLevel, UpdateInfo,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -26,6 +26,7 @@ struct AppState {
 
 #[derive(Serialize)]
 struct ConfigSummary {
+    provider_order: ProviderOrder,
     has_api_key: bool,
     api_key_masked: String,
     model: String,
@@ -64,6 +65,7 @@ fn mask_key(key: &str) -> String {
 
 fn to_summary(cfg: &PlumeConfig, autostart_enabled: bool) -> ConfigSummary {
     ConfigSummary {
+        provider_order: cfg.provider_order,
         has_api_key: !cfg.gemini_api_key.trim().is_empty(),
         api_key_masked: mask_key(&cfg.gemini_api_key),
         model: cfg.model.clone(),
@@ -90,6 +92,7 @@ fn to_summary(cfg: &PlumeConfig, autostart_enabled: bool) -> ConfigSummary {
 fn build_client(cfg: &PlumeConfig) -> GeminiClient {
     GeminiClient::new(cfg.gemini_api_key.clone(), cfg.model.clone())
         .with_thinking_level(cfg.thinking_level)
+        .with_provider_order(cfg.provider_order)
         .with_fallback(FallbackConfig {
             mistral_api_key: cfg.mistral_api_key.clone(),
             mistral_model: cfg.mistral_model.clone(),
@@ -141,6 +144,7 @@ fn get_config(app: AppHandle, state: State<'_, AppState>) -> ConfigSummary {
 fn update_config(
     app: AppHandle,
     state: State<'_, AppState>,
+    provider_order: Option<ProviderOrder>,
     new_api_key: Option<String>,
     model: Option<String>,
     thinking_level: Option<ThinkingLevel>,
@@ -162,6 +166,9 @@ fn update_config(
     let mut shortcuts_changed = false;
     let updated_cfg = {
         let mut cfg = state.config.write().expect("config lock");
+        if let Some(order) = provider_order {
+            cfg.provider_order = order;
+        }
         if let Some(key) = new_api_key {
             if !key.trim().is_empty() {
                 cfg.gemini_api_key = key.trim().to_string();

@@ -48,6 +48,7 @@ async fn health_handler(State(state): State<BridgeState>) -> Json<Value> {
         "release_date": crate::APP_RELEASE_DATE,
         "author": crate::APP_AUTHOR,
         "model": cfg.model,
+        "provider_order": cfg.provider_order,
         "thinking_level": cfg.thinking_level,
         "has_api_key": !cfg.gemini_api_key.trim().is_empty(),
         "has_mistral_key": !cfg.mistral_api_key.trim().is_empty(),
@@ -58,6 +59,7 @@ async fn health_handler(State(state): State<BridgeState>) -> Json<Value> {
 fn build_client(cfg: &PlumeConfig) -> GeminiClient {
     GeminiClient::new(cfg.gemini_api_key.clone(), cfg.model.clone())
         .with_thinking_level(cfg.thinking_level)
+        .with_provider_order(cfg.provider_order)
         .with_fallback(crate::fallback::FallbackConfig {
             mistral_api_key: cfg.mistral_api_key.clone(),
             mistral_model: cfg.mistral_model.clone(),

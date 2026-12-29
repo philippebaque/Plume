@@ -56,9 +56,30 @@
       </div>
 
       <div class="field">
-        <label for="geminiApiKey">Clé API Gemini (stockage local Chrome)</label>
+        <label for="providerOrder">Ordre de priorité des assistants IA (mode direct)</label>
+        <select id="providerOrder">
+          <option value="mistral_gemini_groq">Mistral → Gemini → Groq (recommandé)</option>
+          <option value="gemini_mistral_groq">Gemini → Mistral → Groq (long / confidentiel)</option>
+          <option value="groq_gemini_mistral">Groq → Gemini → Mistral (rapide / confidentiel)</option>
+        </select>
+        <small>Les assistants sans clé API sont sautés automatiquement. <em>Confidentialité :</em> évitez le plan gratuit (Experiment) de Mistral pour des documents sensibles.</small>
+      </div>
+
+      <div class="field">
+        <label for="mistralApiKey">1. Clé API Mistral AI (principal par défaut)</label>
+        <input id="mistralApiKey" type="password" placeholder="Clé Mistral…" autocomplete="off" />
+        <small>Priorité française (nuances, accords, typographie « »). Clé sur <a href="https://console.mistral.ai/api-keys" target="_blank" rel="noopener" style="color: #C44D34;">console.mistral.ai/api-keys</a>.</small>
+      </div>
+
+      <div class="field">
+        <label for="mistralModel">Modèle Mistral AI</label>
+        <input id="mistralModel" type="text" value="mistral-small-latest" />
+      </div>
+
+      <div class="field">
+        <label for="geminiApiKey">2. Clé API Gemini (secours 1 par défaut)</label>
         <input id="geminiApiKey" type="password" placeholder="AIza…" autocomplete="off" />
-        <small>Nécessaire uniquement en mode direct ou si l’application desktop n’est pas lancée. Obtenez-en une gratuitement sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color: #C44D34;">Google AI Studio</a>.</small>
+        <small>Excellent sur les textes longs, la préservation du balisage (MD/LaTeX/HTML) et les données confidentielles (compte pro/facturé). Clé sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color: #C44D34;">Google AI Studio</a>.</small>
       </div>
 
       <div class="field">
@@ -73,7 +94,7 @@
       </div>
 
       <div class="field">
-        <label for="thinkingLevel">Niveau de réflexion</label>
+        <label for="thinkingLevel">Niveau de réflexion (Gemini)</label>
         <select id="thinkingLevel">
           <option value="low">Bas — Rapide et efficace (recommandé)</option>
           <option value="medium">Moyen — Équilibré</option>
@@ -81,26 +102,10 @@
         </select>
       </div>
 
-      <hr style="border: none; border-top: 1px solid #E3DCD0; margin: 18px 0 14px;" />
-      <p style="margin: 0 0 12px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #6B655D;">
-        Chaîne de secours (optionnelle)
-      </p>
-
       <div class="field">
-        <label for="mistralApiKey">Secours 1 — Clé API Mistral AI</label>
-        <input id="mistralApiKey" type="password" placeholder="Clé Mistral…" autocomplete="off" />
-        <small>Prend le relais si Gemini est surchargé (qualité française élevée). Clé sur <a href="https://console.mistral.ai/api-keys" target="_blank" rel="noopener" style="color: #C44D34;">console.mistral.ai/api-keys</a> (facturation pay-as-you-go requise pour les appels API).</small>
-      </div>
-
-      <div class="field">
-        <label for="mistralModel">Modèle Mistral AI</label>
-        <input id="mistralModel" type="text" value="mistral-small-latest" />
-      </div>
-
-      <div class="field">
-        <label for="groqApiKey">Secours 2 — Clé API Groq</label>
+        <label for="groqApiKey">3. Clé API Groq (secours 2 par défaut)</label>
         <input id="groqApiKey" type="password" placeholder="gsk_…" autocomplete="off" />
-        <small>Relais ultra rapide si Gemini et Mistral sont indisponibles. Clé gratuite sur <a href="https://console.groq.com/keys" target="_blank" rel="noopener" style="color: #C44D34;">console.groq.com/keys</a> (Groq avec un « Q », différent de Grok xAI).</small>
+        <small>Filet de sécurité quasi instantané si Mistral et Gemini sont indisponibles. Clé gratuite sur <a href="https://console.groq.com/keys" target="_blank" rel="noopener" style="color: #C44D34;">console.groq.com/keys</a> (Groq avec un « Q », différent de Grok xAI).</small>
       </div>
 
       <div class="field">
@@ -137,22 +142,22 @@
         <strong>Objectif :</strong> corriger proprement l’orthographe, la grammaire et la typographie française sans réécrire votre style, préserver le balisage (Markdown, LaTeX, HTML), repérer les lourdeurs et proposer 6 tons de reformulation (<em>Plus clair</em>, <em>Plus précis</em>, <em>Plus formel</em>, <em>Professionnel</em>, <em>Familier</em>, <em>Plus technique</em>).
       </p>
       <p style="margin: 0 0 8px;">
-        <strong>Chaîne de secours (v0.3.1) :</strong> en mode direct, Plume interroge <strong>Gemini</strong> en priorité (relance rapide en cas de surcharge <code>503</code>), puis bascule automatiquement vers <strong>Mistral AI</strong> (<code>mistral-small-latest</code>), puis vers <strong>Groq</strong> (<code>openai/gpt-oss-120b</code>). En mode pont local, la chaîne configurée dans l’app desktop est utilisée automatiquement.
+        <strong>Ordre de priorité (v0.3.2) :</strong> par défaut <strong>Mistral AI → Gemini → Groq</strong> (meilleure qualité naturelle en français). Toute clé non renseignée est sautée automatiquement. <em>Quand inverser ?</em> Pour les <strong>textes sensibles/confidentiels</strong> (plan gratuit Mistral pouvant entraîner les modèles) ou <strong>très longs</strong>, sélectionnez <em>Gemini → Mistral → Groq</em> ou <em>Groq → Gemini → Mistral</em>.
+      </p>
+      <p style="margin: 0 0 8px;">
+        <strong>Obtenir une clé API Mistral AI :</strong> créez un compte sur <a href="https://console.mistral.ai/api-keys" target="_blank" rel="noopener" style="color: #C44D34;">console.mistral.ai/api-keys</a> → <em>Create new key</em>. <em>Note :</em> selon le compte, les appels API peuvent exiger le plan Experiment ou la facturation active (<em>Admin Panel → Billing</em>, sinon erreur <code>402</code>).
       </p>
       <p style="margin: 0 0 8px;">
         <strong>Obtenir une clé API Gemini :</strong> rendez-vous sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color: #C44D34;">aistudio.google.com/apikey</a> → <em>Create API key</em> (clé <code>AIza…</code>).
       </p>
       <p style="margin: 0 0 8px;">
-        <strong>Obtenir une clé API Mistral AI :</strong> créez un compte sur <a href="https://console.mistral.ai/api-keys" target="_blank" rel="noopener" style="color: #C44D34;">console.mistral.ai/api-keys</a> → <em>Create new key</em>. <em>Attention :</em> la création est gratuite, mais les appels API exigent d’activer la facturation (<em>Admin Panel → Billing</em>, sinon erreur <code>402</code>).
-      </p>
-      <p style="margin: 0 0 8px;">
-        <strong>Obtenir une clé API Groq :</strong> inscrivez-vous sur <a href="https://console.groq.com/keys" target="_blank" rel="noopener" style="color: #C44D34;">console.groq.com/keys</a> (<em>Groq</em> avec un <strong>Q</strong>, différent de xAI Grok) → <em>Create API Key</em> (clé <code>gsk_…</code>, offre gratuite sans carte bancaire). <code>llama-3.3-70b-versatile</code> étant retiré des offres gratuites depuis août 2026, Plume utilise <code>openai/gpt-oss-120b</code> par défaut (avec repli automatique sur <code>openai/gpt-oss-20b</code> puis <code>llama-3.3-70b-versatile</code> pour les comptes Enterprise).
+        <strong>Obtenir une clé API Groq :</strong> inscrivez-vous sur <a href="https://console.groq.com/keys" target="_blank" rel="noopener" style="color: #C44D34;">console.groq.com/keys</a> (<em>Groq</em> avec un <strong>Q</strong>, différent de xAI Grok) → <em>Create API Key</em> (clé <code>gsk_…</code>, offre gratuite sans carte bancaire). <code>llama-3.3-70b-versatile</code> étant retiré des offres gratuites depuis août 2026, Plume utilise <code>openai/gpt-oss-120b</code> par défaut (avec repli sur <code>openai/gpt-oss-20b</code> puis <code>llama-3.3-70b-versatile</code>).
       </p>
       <p style="margin: 0 0 8px;">
         <strong>Raccourcis :</strong> <code>Alt+Shift+P</code> (correction stricte) · <code>Alt+Shift+Y</code> (style &amp; lourdeurs) · <code>Alt+Shift+R</code> (reformuler).
       </p>
       <p style="margin: 0; color: #77726A; font-size: 11.5px;">
-        Plume <strong>v0.3.1</strong> · 2026-12-29 · <strong>Philippe BAQUE - philippe@baque.fr</strong> ·
+        Plume <strong>v0.3.2</strong> · 2026-12-29 · <strong>Philippe BAQUE - philippe@baque.fr</strong> ·
         <a href="https://github.com/philippebaque/Plume/releases" target="_blank" rel="noopener" style="color: #C44D34;">Vérifier les mises à jour</a>
       </p>
     </section>

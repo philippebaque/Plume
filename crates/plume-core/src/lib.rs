@@ -367,4 +367,23 @@ mod tests {
         let lex: LexiconResponse = serde_json::from_value(json).unwrap();
         assert!(lex.attempts.is_empty());
     }
+
+    #[test]
+    fn provider_order_defaults_to_mistral_gemini_groq() {
+        assert_eq!(ProviderOrder::default(), ProviderOrder::MistralGeminiGroq);
+        assert_eq!(
+            ProviderOrder::MistralGeminiGroq.sequence(),
+            [ProviderId::Mistral, ProviderId::Gemini, ProviderId::Groq]
+        );
+        assert_eq!(
+            ProviderOrder::GeminiMistralGroq.sequence(),
+            [ProviderId::Gemini, ProviderId::Mistral, ProviderId::Groq]
+        );
+        assert_eq!(
+            ProviderOrder::GroqGeminiMistral.sequence(),
+            [ProviderId::Groq, ProviderId::Gemini, ProviderId::Mistral]
+        );
+        let cfg: PlumeConfig = serde_json::from_str("{}").unwrap();
+        assert_eq!(cfg.provider_order, ProviderOrder::MistralGeminiGroq);
+    }
 }

@@ -1,5 +1,6 @@
 const DEFAULTS = {
   providerMode: "auto",
+  providerOrder: "mistral_gemini_groq",
   geminiApiKey: "",
   model: "gemini-3.5-flash-lite",
   thinkingLevel: "low",
@@ -23,6 +24,7 @@ function normalizeModel(name) {
 
 const fields = {
   providerMode: document.getElementById("providerMode"),
+  providerOrder: document.getElementById("providerOrder"),
   geminiApiKey: document.getElementById("geminiApiKey"),
   model: document.getElementById("model"),
   thinkingLevel: document.getElementById("thinkingLevel"),
@@ -38,6 +40,7 @@ const savedEl = document.getElementById("saved");
 
 chrome.storage.local.get(DEFAULTS, (cfg) => {
   fields.providerMode.value = cfg.providerMode;
+  fields.providerOrder.value = cfg.providerOrder || "mistral_gemini_groq";
   fields.geminiApiKey.value = cfg.geminiApiKey;
   fields.model.value = normalizeModel(cfg.model);
   if (!fields.model.value) fields.model.value = "gemini-3.5-flash-lite";
@@ -58,6 +61,7 @@ document.getElementById("form").addEventListener("submit", (e) => {
   chrome.storage.local.set(
     {
       providerMode: fields.providerMode.value,
+      providerOrder: fields.providerOrder.value || "mistral_gemini_groq",
       geminiApiKey: fields.geminiApiKey.value.trim(),
       model: fields.model.value,
       thinkingLevel: fields.thinkingLevel.value,
