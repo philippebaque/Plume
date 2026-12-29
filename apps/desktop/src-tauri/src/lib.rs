@@ -140,7 +140,7 @@ fn update_config(
         }
         if let Some(m) = model {
             if !m.trim().is_empty() {
-                cfg.model = m.trim().to_string();
+                cfg.model = plume_core::gemini::normalize_model_name(&m);
             }
         }
         if let Some(level) = thinking_level {
@@ -207,6 +207,15 @@ fn update_config(
         .is_enabled()
         .unwrap_or(updated_cfg.launch_at_startup);
     Ok(to_summary(&updated_cfg, autostart_enabled))
+}
+
+#[tauri::command]
+fn set_model(state: State<'_, AppState>, model: String) -> Result<String, String> {
+    let normalized = plume_core::gemini::normalize_model_name(&model);
+    let mut cfg = state.config.write().expect("config lock");
+    cfg.model = normalized.clone();
+    save_config(&cfg).map_err(|e| e.to_string())?;
+    Ok(normalized)
 }
 
 #[tauri::command]
@@ -348,9 +357,9 @@ pub fn run() {
                 .build(),
         )
         .setup(move |app| {
-            // Sur macOS, place l'application dans la barre des menus sans encombrer le Dock.
+            // Sur macOS, Plume apparaît dans le Dock tout en restant accessible depuis la barre des menus.
             #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            app.set_activation_policy(tauri::ActivationPolicy::Regular);
 
             tray::setup_tray(app.handle())?;
 
@@ -387,7 +396,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Fermer la fenêtre la masque simplement dans la barre des menus / zone de notification.
+            // Fermer la fenêtre la masque simplement dans le Dock / la barre des menus.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();
@@ -397,6 +406,7 @@ pub fn run() {
             get_app_info,
             get_config,
             update_config,
+            set_model,
             process_text,
             lookup_lexicon,
             check_local_typography,
@@ -407,6 +417,14 @@ pub fn run() {
             read_clipboard_text,
             write_clipboard_text
         ])
-        .run(tauri::generate_context!())
-        .expect("Erreur lors du démarrage de Plume");
+        .build(tauri::generate_context!())
+        .expect("Erreur lors du démarrage de Plume")
+        .run(|app_handle, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                tray::show_main_window(app_handle);
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app_handle, event);
+        });
 }

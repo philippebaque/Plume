@@ -65,6 +65,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     changesCount: document.getElementById("changes-count"),
     reformsCount: document.getElementById("reforms-count"),
     detectedBadge: document.getElementById("detected-badge"),
+    quickModelSelect: document.getElementById("quick-model-select"),
     providerBadge: document.getElementById("provider-badge"),
     warningBanner: document.getElementById("warning-banner"),
     errorBanner: document.getElementById("error-banner"),
@@ -129,6 +130,47 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     el.toast.classList.remove("hidden");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.toast.classList.add("hidden"), 2400);
+  }
+
+  let activeModel = localStorage.getItem("plume-model") || "gemini-3.5-flash-lite";
+
+  function syncModelSelectors(model) {
+    const candidate = String(model || "").trim() || "gemini-3.5-flash-lite";
+    activeModel = candidate;
+    if (el.quickModelSelect) {
+      el.quickModelSelect.value = candidate;
+      if (!el.quickModelSelect.value) {
+        activeModel = "gemini-3.5-flash-lite";
+        el.quickModelSelect.value = activeModel;
+      }
+    }
+    if (el.cfgModel) {
+      el.cfgModel.value = activeModel;
+      if (!el.cfgModel.value) {
+        el.cfgModel.value = "gemini-3.5-flash-lite";
+        activeModel = "gemini-3.5-flash-lite";
+        if (el.quickModelSelect) el.quickModelSelect.value = activeModel;
+      }
+    }
+    localStorage.setItem("plume-model", activeModel);
+  }
+
+  async function applyModelChange(nextModel) {
+    const prevModel = activeModel;
+    syncModelSelectors(nextModel);
+    if (!isTauri) {
+      showToast(`Modèle actif : ${activeModel}`);
+      return;
+    }
+    try {
+      const saved = await invoke("set_model", { model: activeModel });
+      syncModelSelectors(saved || activeModel);
+      showToast(`Modèle actif : ${activeModel}`);
+    } catch (err) {
+      syncModelSelectors(prevModel);
+      showError(`Impossible de changer de modèle : ${err}`);
+      showToast("Changement de modèle échoué");
+    }
   }
 
   function escapeHtml(str) {
@@ -236,8 +278,17 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       el.warningBanner.classList.remove("hidden");
     }
 
-    el.providerBadge.textContent = resp.provider || "gemini";
-    el.providerBadge.classList.remove("hidden");
+    const provider = resp.provider || "";
+    if (provider.startsWith("gemini:")) {
+      const usedModel = provider.slice("gemini:".length).trim();
+      if (usedModel) syncModelSelectors(usedModel);
+      el.providerBadge.classList.add("hidden");
+    } else if (provider) {
+      el.providerBadge.textContent = provider;
+      el.providerBadge.classList.remove("hidden");
+    } else {
+      el.providerBadge.classList.add("hidden");
+    }
 
     el.outputEmpty.classList.add("hidden");
     el.outputText.classList.remove("hidden");
@@ -495,6 +546,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         markup: el.selectMarkup.value,
         preserve_markup: el.preserveMarkup.checked,
         tones: selectedTones(),
+        model: activeModel,
       };
       if (isTauri) {
         const resp = await invoke("process_text", { request });
@@ -636,13 +688,13 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     if (!isTauri) {
       el.statusSubtitle.textContent = "Aperçu navigateur (pont local si actif)";
       applyAppInfo(APP_FALLBACK_INFO);
+      syncModelSelectors(activeModel);
       return;
     }
     try {
       const [info, cfg] = await Promise.all([invoke("get_app_info"), invoke("get_config")]);
       applyAppInfo(info);
-      el.cfgModel.value = cfg.model || "gemini-3.5-flash-lite";
-      if (!el.cfgModel.value) el.cfgModel.value = "gemini-3.5-flash-lite";
+      syncModelSelectors(cfg.model || "gemini-3.5-flash-lite");
       el.cfgThinkingLevel.value = cfg.thinking_level || "low";
       if (!el.cfgThinkingLevel.value) el.cfgThinkingLevel.value = "low";
       el.cfgShortcut.value = cfg.shortcut || "CommandOrControl+Shift+E";
@@ -706,6 +758,12 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
 
   el.input.addEventListener("input", updateInputStats);
   el.selectMarkup.addEventListener("change", updateInputStats);
+  if (el.quickModelSelect) {
+    el.quickModelSelect.addEventListener("change", () => applyModelChange(el.quickModelSelect.value));
+  }
+  if (el.cfgModel) {
+    el.cfgModel.addEventListener("change", () => applyModelChange(el.cfgModel.value));
+  }
   el.btnRun.addEventListener("click", runGemini);
   el.btnLocalTypo.addEventListener("click", runLocalTypography);
 
@@ -1292,7 +1350,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     lexEl.searchBtn.disabled = true;
     lexEl.spinner.classList.remove("hidden");
     try {
-      const request = { word, kind: currentLexKind };
+      const request = { word, kind: currentLexKind, model: activeModel };
       let resp;
       if (isTauri) {
         resp = await invoke("lookup_lexicon", { request });
