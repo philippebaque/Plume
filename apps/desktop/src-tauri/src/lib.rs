@@ -6,8 +6,8 @@ use std::sync::{Arc, RwLock};
 
 use plume_core::{
     app_info, check_for_updates, load_config, process_local_typography, save_config, serve_bridge,
-    AppInfo, GeminiClient, MarkupFormat, PlumeConfig, ProcessRequest, ProcessResponse,
-    ThinkingLevel, UpdateInfo,
+    AppInfo, GeminiClient, LexiconRequest, LexiconResponse, MarkupFormat, PlumeConfig,
+    ProcessRequest, ProcessResponse, ThinkingLevel, UpdateInfo,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -221,6 +221,20 @@ async fn process_text(
 }
 
 #[tauri::command]
+async fn lookup_lexicon(
+    state: State<'_, AppState>,
+    request: LexiconRequest,
+) -> Result<LexiconResponse, String> {
+    let cfg = state.config.read().expect("config lock").clone();
+    let client = GeminiClient::new(cfg.gemini_api_key, cfg.model)
+        .with_thinking_level(cfg.thinking_level);
+    client
+        .lookup_lexicon(&request)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn check_local_typography(text: String, markup: MarkupFormat) -> ProcessResponse {
     process_local_typography(&text, markup)
 }
@@ -384,6 +398,7 @@ pub fn run() {
             get_config,
             update_config,
             process_text,
+            lookup_lexicon,
             check_local_typography,
             check_update,
             download_update_and_quit,

@@ -1,6 +1,6 @@
 # Plume — Correcteur & reformulation française
 
-**Version :** `v0.2.3` · **Date de version :** `2026-12-29`  
+**Version :** `v0.2.4` · **Date de version :** `2026-12-29`  
 **Auteur :** Philippe BAQUE - philippe@baque.fr
 
 Application de bureau (**Rust + Tauri 2**, barre des menus **macOS** et zone de notification **Windows**) accompagnée d'une **extension Chrome (Manifest V3)** pour corriger l'orthographe, la grammaire, la conjugaison, la ponctuation et la typographie française, et proposer des reformulations ciblées via **Google Gemini**.
@@ -16,6 +16,10 @@ Les instructions Gemini reproduisent fidèlement trois pratiques dédiées à un
 - **Vérification de style / lourdeurs**
   > « Signale les répétitions, les phrases trop longues ou les tournures passives sans réécrire le texte, et propose des alternatives entre parenthèses. »
 - **Reformulations multiples (6 tons)** : **Plus clair**, **Plus précis**, **Plus formel**, **Professionnel**, **Familier** et **Plus technique**.
+- **Outils de langue (onglets verticaux à droite dans l'app desktop)** : pop-up dédié pour saisir un mot/verbe (ou utiliser la sélection courante) et consulter :
+  - **Conjugaison complète** dans tous les temps français, avec explication de l'usage de chaque temps (et un guide **Usage des temps** disponible hors-ligne),
+  - **Synonymes** et **Antonymes** (avec registre, nuance et exemple),
+  - **Étymologie** (uniquement détaillée lorsqu'elle est pertinente pour le sens ou l'orthographe, avec famille de mots cliquable).
 - **Typographie française locale (hors-ligne)** : passe déterministe instantanée (`crates/plume-core/src/typography.rs`) qui insère les espaces insécables (`U+202F` avant `; ! ?`, `U+00A0` avant `:`), convertit les guillemets droits en `« … »`, et corrige les espaces manquantes après virgule sans jamais toucher au code, aux balises HTML, aux commandes LaTeX ni aux URL.
 
 ## Raccourcis clavier
@@ -44,13 +48,14 @@ Les instructions Gemini reproduisent fidèlement trois pratiques dédiées à un
 
 ```text
 .
-├── Cargo.toml                         # Workspace Rust v0.2.3 (default-members = plume-core)
+├── Cargo.toml                         # Workspace Rust v0.2.4 (default-members = plume-core)
 ├── crates/
-│   └── plume-core/                    # Moteur Rust pur : prompts, Gemini, balisage, typo FR, diff, updater, pont HTTP
+│   └── plume-core/                    # Moteur Rust pur : prompts, Gemini, balisage, typo FR, lexique, diff, updater, pont HTTP
 │       └── src/
 │           ├── config.rs              # Lecture/écriture sécurisée (0600 Unix) de la configuration
 │           ├── diff.rs                # Diff mot-à-mot (similar)
-│           ├── gemini.rs              # Client REST Gemini (JSON structuré + header x-goog-api-key)
+│           ├── gemini.rs              # Client REST Gemini (JSON structuré + header x-goog-api-key + thinkingLevel)
+│           ├── lexicon.rs             # Prompts & schémas JSON : conjugaison, synonymes, antonymes, étymologie
 │           ├── lib.rs                 # Exports publics + tests unitaires
 │           ├── markup.rs              # Détection & vérification d'intégrité Markdown / LaTeX / HTML
 │           ├── prompts.rs             # Prompts français exacts & schémas JSON Gemini (6 tons)

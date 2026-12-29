@@ -34,6 +34,7 @@ pub fn build_router(state: BridgeState) -> Router {
         .route("/health", get(health_handler))
         .route("/api/process", post(process_handler))
         .route("/api/typography", post(typography_handler))
+        .route("/api/lexicon", post(lexicon_handler))
         .layer(cors)
         .with_state(state)
 }
@@ -60,6 +61,23 @@ async fn process_handler(
     let client = GeminiClient::new(cfg.gemini_api_key, cfg.model)
         .with_thinking_level(cfg.thinking_level);
     client.process(&req).await.map(Json).map_err(|err| {
+        let code = match err {
+            crate::PlumeError::EmptyInput => StatusCode::BAD_REQUEST,
+            crate::PlumeError::MissingApiKey => StatusCode::PRECONDITION_FAILED,
+            _ => StatusCode::BAD_GATEWAY,
+        };
+        (code, Json(json!({ "error": err.to_string() })))
+    })
+}
+
+async fn lexicon_handler(
+    State(state): State<BridgeState>,
+    Json(req): Json<crate::lexicon::LexiconRequest>,
+) -> Result<Json<crate::lexicon::LexiconResponse>, (StatusCode, Json<Value>)> {
+    let cfg = state.config.read().expect("config lock").clone();
+    let client = GeminiClient::new(cfg.gemini_api_key, cfg.model)
+        .with_thinking_level(cfg.thinking_level);
+    client.lookup_lexicon(&req).await.map(Json).map_err(|err| {
         let code = match err {
             crate::PlumeError::EmptyInput => StatusCode::BAD_REQUEST,
             crate::PlumeError::MissingApiKey => StatusCode::PRECONDITION_FAILED,

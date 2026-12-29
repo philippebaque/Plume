@@ -1,6 +1,7 @@
 pub mod config;
 pub mod diff;
 pub mod gemini;
+pub mod lexicon;
 pub mod markup;
 pub mod prompts;
 pub mod server;
@@ -13,6 +14,10 @@ use thiserror::Error;
 pub use config::{config_path, load_config, save_config};
 pub use diff::compute_word_diff;
 pub use gemini::GeminiClient;
+pub use lexicon::{
+    build_lexicon_instruction, build_lexicon_schema, ConjugationData, ConjugationMood,
+    ConjugationTense, EtymologyData, LexicalEntry, LexiconKind, LexiconRequest, LexiconResponse,
+};
 pub use markup::{detect_markup, resolve_markup, verify_markup_integrity};
 pub use prompts::{
     build_response_schema, build_system_instruction, MARKUP_PRESERVATION_PROMPT,
@@ -131,6 +136,23 @@ mod tests {
         assert_eq!(ThinkingLevel::default().as_api_str(), "low");
         assert_eq!(ThinkingLevel::Medium.as_api_str(), "medium");
         assert_eq!(ThinkingLevel::High.as_api_str(), "high");
+    }
+
+    #[test]
+    fn lexicon_prompts_and_schemas_cover_all_kinds() {
+        for kind in [
+            LexiconKind::Conjugation,
+            LexiconKind::Synonyms,
+            LexiconKind::Antonyms,
+            LexiconKind::Etymology,
+        ] {
+            let instr = build_lexicon_instruction(kind);
+            let schema = build_lexicon_schema(kind);
+            assert!(!instr.is_empty());
+            assert_eq!(schema["type"], "OBJECT");
+        }
+        assert!(build_lexicon_instruction(LexiconKind::Conjugation).contains("Indicatif"));
+        assert!(build_lexicon_instruction(LexiconKind::Etymology).contains("is_relevant"));
     }
 
     #[test]

@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --paper-bg: #F6F3ED;
   --paper-card: #FFFFFF;
   --paper-subtle: #EFEAE1;
@@ -24,6 +25,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --paper-bg: #15171A;
   --paper-card: #1D2025;
   --paper-subtle: #252930;
@@ -602,6 +604,12 @@ html, body {
   background: var(--paper-subtle);
 }
 
+.secondary-btn.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 .primary-btn:disabled, .secondary-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -939,10 +947,379 @@ html, body {
   text-decoration: underline;
 }
 
+/* Workspace frame + vertical right-side lexicon rail */
+.workspace-frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 8px;
+}
+
+.lexicon-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 2px 0;
+}
+
+.lex-rail-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  padding: 13px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper-card);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.lex-rail-btn:hover {
+  color: var(--ink);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  transform: translateX(-2px);
+}
+
+.lex-rail-btn.active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.lex-rail-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.55;
+}
+
+.lex-rail-btn:hover .lex-rail-dot,
+.lex-rail-btn.active .lex-rail-dot {
+  opacity: 1;
+}
+
+/* Centered lexicon popup modal */
+.modal-backdrop.centered {
+  justify-content: center;
+  align-items: center;
+  padding: 18px;
+}
+
+.lexicon-modal {
+  width: min(820px, 100%);
+  max-height: min(88vh, 820px);
+  display: flex;
+  flex-direction: column;
+  background: var(--paper-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.lex-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lex-tabs-bar {
+  display: flex;
+  gap: 4px;
+  padding: 8px 16px;
+  background: var(--paper-bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.lex-tab {
+  border: none;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.lex-tab:hover {
+  background: var(--paper-subtle);
+  color: var(--ink);
+}
+
+.lex-tab.active {
+  background: var(--paper-card);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+.lex-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.lex-search-input {
+  flex: 1;
+  min-width: 190px;
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  color: var(--ink);
+  background: var(--paper-bg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  outline: none;
+}
+
+.lex-search-input:focus {
+  border-color: var(--accent);
+}
+
+.lex-body {
+  flex: 1;
+  min-height: 220px;
+  overflow-y: auto;
+  padding: 14px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.lex-summary-bar {
+  padding: 10px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--paper-bg);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.lex-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.mood-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.mood-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--ink);
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tense-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  gap: 10px;
+}
+
+.tense-card {
+  background: var(--paper-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tense-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tense-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.tense-forms {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.tense-usage {
+  margin-top: 2px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: var(--paper-card);
+  border-left: 2px solid var(--accent);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.lex-entries-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.lex-entry-card {
+  background: var(--paper-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lex-entry-word {
+  font-family: var(--font-serif);
+  font-size: 16.5px;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.lex-entry-word:hover {
+  color: var(--accent);
+}
+
+.lex-entry-example {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--ink-soft);
+  margin: 0;
+}
+
+.etym-card {
+  background: var(--paper-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.family-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.family-chip {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper-card);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.family-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.tense-guide {
+  background: var(--paper-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tense-guide h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.tense-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+
+.tense-guide-item {
+  background: var(--paper-card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 11.8px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.tense-guide-item strong {
+  display: block;
+  color: var(--accent);
+  font-size: 12px;
+  margin-bottom: 2px;
+}
+
+.tense-guide-item em {
+  display: block;
+  color: var(--ink-muted);
+  margin-top: 3px;
+}
+
 @media (max-width: 820px) {
+  .workspace-frame {
+    flex-direction: column;
+    overflow-y: auto;
+  }
   .workspace {
     grid-template-columns: 1fr;
-    overflow-y: auto;
+  }
+  .lexicon-rail {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .lex-rail-btn {
+    writing-mode: horizontal-tb;
+    padding: 6px 12px;
   }
   .mode-caption {
     display: none;

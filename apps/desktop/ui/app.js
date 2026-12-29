@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.2.3",
+    version: "0.2.4",
     release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -821,6 +821,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     if (e.key === "Escape") {
       closeSettings();
       closeHelp();
+      closeLexicon();
       return;
     }
     if (e.key === "F1") {
@@ -906,6 +907,442 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         window.open(url, "_blank", "noopener");
       }
     });
+  });
+
+  // =========================================================================
+  // Outils lexicaux : Conjugaison, Synonymes, Antonymes, Étymologie
+  // =========================================================================
+  const LEXICON_META = {
+    conjugation: {
+      title: "Conjugaison complète",
+      placeholder: "Saisissez un verbe (ex. parler, écrire, savoir, aller)…",
+      emptyTitle: "Conjugaison complète",
+      emptyDesc:
+        "Saisissez un verbe ci-dessus pour afficher tous ses temps avec l’explication de leur usage en français, ou consultez « Usage des temps » hors-ligne.",
+    },
+    synonyms: {
+      title: "Synonymes & nuances",
+      placeholder: "Saisissez un mot ou une expression (ex. rapide, clair, important)…",
+      emptyTitle: "Synonymes & nuances",
+      emptyDesc:
+        "Saisissez un mot ci-dessus (ou sélectionnez-le dans votre texte) pour obtenir des synonymes classés par registre et nuance.",
+    },
+    antonyms: {
+      title: "Antonymes (contraires)",
+      placeholder: "Saisissez un mot (ex. précis, facile, calme)…",
+      emptyTitle: "Antonymes (contraires)",
+      emptyDesc:
+        "Saisissez un mot ci-dessus pour afficher ses contraires adaptés au contexte et à son registre.",
+    },
+    etymology: {
+      title: "Étymologie & orthographe",
+      placeholder: "Saisissez un mot (ex. orthographe, téléphone, travail)…",
+      emptyTitle: "Étymologie & orthographe",
+      emptyDesc:
+        "Saisissez un mot ci-dessus : son origine, sa racine et ses mots apparentés sont détaillés lorsqu’ils éclairent le sens ou l’orthographe.",
+    },
+  };
+
+  // Guide hors-ligne sur l'usage et la signification des temps en français
+  const FRENCH_TENSE_GUIDE = [
+    {
+      name: "Indicatif — Présent",
+      usage: "Exprime une action qui se déroule au moment où l’on parle, une vérité générale ou une habitude.",
+      example: "Ex. « J’écris une note. La Terre tourne autour du Soleil. »",
+    },
+    {
+      name: "Indicatif — Imparfait",
+      usage: "Décrit une situation passée, un décor, une habitude ou une action en cours interrompue par une autre.",
+      example: "Ex. « Il pleuvait quand elle est arrivée. »",
+    },
+    {
+      name: "Indicatif — Passé composé",
+      usage: "Temps du passé courant à l’oral et dans les écrits modernes : exprime un fait achevé lié au présent.",
+      example: "Ex. « J’ai corrigé le texte ce matin. »",
+    },
+    {
+      name: "Indicatif — Passé simple",
+      usage: "Temps littéraire et historique : relate un événement ponctuel, bref et totalement révolu dans un récit.",
+      example: "Ex. « Soudain, la porte s’ouvrit. »",
+    },
+    {
+      name: "Indicatif — Plus-que-parfait",
+      usage: "Indique une action passée antérieure à une autre action déjà au passé.",
+      example: "Ex. « Elle partit après qu’il avait terminé. / Il avait déjà lu le livre. »",
+    },
+    {
+      name: "Indicatif — Passé antérieur",
+      usage: "Rare et soutenu : exprime une action immédiatement antérieure au passé simple (après dès que, lorsque, quand).",
+      example: "Ex. « Dès qu’il eut fini, il sortit. »",
+    },
+    {
+      name: "Indicatif — Futur simple",
+      usage: "Annonce une action à venir, une promesse, une prévision ou une atténuation polie.",
+      example: "Ex. « Nous validerons cette version demain. »",
+    },
+    {
+      name: "Indicatif — Futur antérieur",
+      usage: "Action future qui sera achevée avant une autre action future ; peut aussi exprimer une supposition.",
+      example: "Ex. « Quand tu auras relu ce mail, envoie-le. »",
+    },
+    {
+      name: "Subjonctif — Présent",
+      usage: "Mode du doute, du souhait, de la nécessité, de l’émotion ou du jugement (après il faut que, bien que, pour que…).",
+      example: "Ex. « Il faut que vous vérifiiez les accords. »",
+    },
+    {
+      name: "Subjonctif — Passé",
+      usage: "Exprime une action antérieure au verbe principal dans une proposition qui exige le subjonctif.",
+      example: "Ex. « Je regrette qu’il soit parti si tôt. »",
+    },
+    {
+      name: "Subjonctif — Imparfait & Plus-que-parfait",
+      usage: "Temps très soutenus/littéraires marquant l’antériorité ou la simultanéité dans la concordance au passé.",
+      example: "Ex. « Je craignais qu’il ne vînt trop tard. »",
+    },
+    {
+      name: "Conditionnel — Présent",
+      usage: "Exprime une hypothèse (si + imparfait), un souhait poli, un conseil ou une information non confirmée.",
+      example: "Ex. « Pourriez-vous relire ce paragraphe ? Si j’avais le temps, j’écrirais davantage. »",
+    },
+    {
+      name: "Conditionnel — Passé",
+      usage: "Exprime un regret, un reproche ou un fait imaginaire non réalisé dans le passé (si + plus-que-parfait).",
+      example: "Ex. « Nous aurions dû vérifier ce détail. »",
+    },
+    {
+      name: "Impératif — Présent / Passé",
+      usage: "Donne un ordre, un conseil ou une consigne. Le passé exige que l’action soit accomplie avant un moment futur.",
+      example: "Ex. « Relis attentivement. » / « Ayez terminé avant midi. »",
+    },
+    {
+      name: "Participe présent & passé",
+      usage: "Le présent est invariable (cause ou simultanéité) ; le passé exprime l’accompli et s’accorde selon les règles d’auxiliaire.",
+      example: "Ex. « En relisant ce texte… » / « Les fautes corrigées sont listées. »",
+    },
+    {
+      name: "Infinitif passé",
+      usage: "Exprime une action antérieure au verbe principal (souvent après après ou pour).",
+      example: "Ex. « Merci d’avoir relu ce document. »",
+    },
+  ];
+
+  const lexEl = {
+    backdrop: document.getElementById("lexicon-backdrop"),
+    title: document.getElementById("lexicon-title"),
+    provider: document.getElementById("lexicon-provider"),
+    close: document.getElementById("btn-close-lexicon"),
+    form: document.getElementById("lexicon-form"),
+    input: document.getElementById("lexicon-input"),
+    searchBtn: document.getElementById("btn-lexicon-search"),
+    spinner: document.getElementById("lexicon-spinner"),
+    guideBtn: document.getElementById("btn-tense-guide"),
+    guidePanel: document.getElementById("tense-guide-panel"),
+    error: document.getElementById("lexicon-error"),
+    result: document.getElementById("lexicon-result"),
+  };
+
+  let currentLexKind = "conjugation";
+  let guideRendered = false;
+  let hasLexResult = false;
+
+  function renderTenseGuide() {
+    if (guideRendered) return;
+    lexEl.guidePanel.innerHTML = `
+      <h3>Guide rapide : quand utiliser chaque temps en français</h3>
+      <div class="tense-guide-grid">
+        ${FRENCH_TENSE_GUIDE.map(
+          (t) => `
+          <div class="tense-guide-item">
+            <strong>${escapeHtml(t.name)}</strong>
+            <span>${escapeHtml(t.usage)}</span>
+            <em>${escapeHtml(t.example)}</em>
+          </div>`
+        ).join("")}
+      </div>
+    `;
+    guideRendered = true;
+  }
+
+  function syncLexEmptyState() {
+    const emptyEl = document.getElementById("lexicon-empty");
+    if (!emptyEl) return;
+    const guideOpen = !lexEl.guidePanel.classList.contains("hidden");
+    const hideEmpty = hasLexResult || guideOpen;
+    emptyEl.classList.toggle("hidden", hideEmpty);
+    lexEl.result.classList.toggle("hidden", !hasLexResult && guideOpen);
+    lexEl.guideBtn.classList.toggle("is-active", guideOpen);
+    lexEl.guideBtn.setAttribute("aria-pressed", guideOpen ? "true" : "false");
+  }
+
+  function updateLexiconTabsUI() {
+    const meta = LEXICON_META[currentLexKind];
+    lexEl.title.textContent = meta.title;
+    lexEl.input.placeholder = meta.placeholder;
+    const emptyTitle = document.getElementById("lexicon-empty-title");
+    const emptyDesc = document.getElementById("lexicon-empty-desc");
+    if (emptyTitle) emptyTitle.textContent = meta.emptyTitle;
+    if (emptyDesc) emptyDesc.textContent = meta.emptyDesc;
+    lexEl.guideBtn.classList.toggle("hidden", currentLexKind !== "conjugation");
+    if (currentLexKind !== "conjugation") {
+      lexEl.guidePanel.classList.add("hidden");
+    }
+    document.querySelectorAll(".lex-tab").forEach((t) => {
+      const isActive = t.dataset.lexTab === currentLexKind;
+      t.classList.toggle("active", isActive);
+      t.setAttribute("aria-selected", isActive ? "true" : "false");
+    });
+    document.querySelectorAll(".lex-rail-btn").forEach((b) => {
+      b.classList.toggle(
+        "active",
+        !lexEl.backdrop.classList.contains("hidden") && b.dataset.lexicon === currentLexKind
+      );
+    });
+    syncLexEmptyState();
+  }
+
+  function selectedWordFromEditor() {
+    const start = el.input.selectionStart ?? 0;
+    const end = el.input.selectionEnd ?? 0;
+    if (end > start) {
+      const sel = el.input.value.slice(start, end).trim();
+      if (sel && sel.length <= 40 && !sel.includes("\n")) return sel;
+    }
+    return "";
+  }
+
+  function openLexicon(kind) {
+    closeSettings();
+    closeHelp();
+    currentLexKind = kind;
+    lexEl.backdrop.classList.remove("hidden");
+    lexEl.backdrop.setAttribute("aria-hidden", "false");
+    updateLexiconTabsUI();
+
+    const prefill = selectedWordFromEditor();
+    if (prefill) {
+      lexEl.input.value = prefill;
+      runLexiconLookup();
+    } else {
+      lexEl.input.focus();
+    }
+  }
+
+  function closeLexicon() {
+    lexEl.backdrop.classList.add("hidden");
+    lexEl.backdrop.setAttribute("aria-hidden", "true");
+    document.querySelectorAll(".lex-rail-btn").forEach((b) => b.classList.remove("active"));
+  }
+
+  function renderLexiconResponse(resp) {
+    hasLexResult = true;
+    lexEl.result.classList.remove("hidden");
+    lexEl.provider.textContent = resp.provider || "";
+    lexEl.provider.classList.remove("hidden");
+    lexEl.error.classList.add("hidden");
+
+    if (resp.kind === "conjugation") {
+      const c = resp.conjugation;
+      if (!c || !c.moods || c.moods.length === 0) {
+        lexEl.result.innerHTML = `<div class="lex-summary-bar">${escapeHtml(resp.summary || "Aucune conjugaison disponible pour ce terme.")}</div>`;
+        syncLexEmptyState();
+        return;
+      }
+      const pills = [
+        c.infinitive && `Infinitif : ${c.infinitive}`,
+        c.group && c.group,
+        c.auxiliary && `Auxiliaire : ${c.auxiliary}`,
+      ].filter(Boolean);
+
+      lexEl.result.innerHTML = `
+        <div class="lex-summary-bar">
+          <div>${escapeHtml(resp.summary || "")}</div>
+          <div class="lex-meta-pills">
+            ${pills.map((p) => `<span class="meta-pill">${escapeHtml(p)}</span>`).join("")}
+          </div>
+          ${c.notes ? `<p class="item-reason" style="margin-top:6px;">${escapeHtml(c.notes)}</p>` : ""}
+        </div>
+        ${c.moods
+          .map(
+            (m) => `
+            <section class="mood-section">
+              <h3 class="mood-title">${escapeHtml(m.mood)}</h3>
+              <div class="tense-grid">
+                ${(m.tenses || [])
+                  .map((t) => {
+                    const joined = (t.forms || []).join("\n");
+                    return `
+                      <article class="tense-card">
+                        <div class="tense-card-head">
+                          <span class="tense-name">${escapeHtml(t.name)}</span>
+                          <button type="button" class="ghost-btn" data-copy-tense="${escapeHtml(joined)}" style="padding:2px 6px;font-size:11px;">Copier</button>
+                        </div>
+                        <ul class="tense-forms">
+                          ${(t.forms || []).map((f) => `<li>${escapeHtml(f)}</li>`).join("")}
+                        </ul>
+                        ${t.usage ? `<div class="tense-usage"><strong>Usage :</strong> ${escapeHtml(t.usage)}</div>` : ""}
+                      </article>
+                    `;
+                  })
+                  .join("")}
+              </div>
+            </section>
+          `
+          )
+          .join("")}
+      `;
+      lexEl.result.querySelectorAll("[data-copy-tense]").forEach((btn) => {
+        btn.addEventListener("click", () => copyText(btn.dataset.copyTense));
+      });
+      syncLexEmptyState();
+      return;
+    }
+
+    if (resp.kind === "synonyms" || resp.kind === "antonyms") {
+      const entries = resp.entries || [];
+      lexEl.result.innerHTML = `
+        <div class="lex-summary-bar">${escapeHtml(resp.summary || "")}</div>
+        ${
+          entries.length === 0
+            ? `<div class="empty-state"><p class="empty-title">Aucun résultat</p></div>`
+            : `<div class="lex-entries-grid">
+                ${entries
+                  .map(
+                    (e) => `
+                    <article class="lex-entry-card">
+                      <div class="item-head">
+                        <span class="lex-entry-word" data-copy-word="${escapeHtml(e.word)}" title="Cliquer pour copier">${escapeHtml(e.word)}</span>
+                        ${e.register ? `<span class="cat-badge ok">${escapeHtml(e.register)}</span>` : ""}
+                      </div>
+                      ${e.nuance ? `<p class="item-reason">${escapeHtml(e.nuance)}</p>` : ""}
+                      ${e.example ? `<p class="lex-entry-example">«\u00A0${escapeHtml(e.example)}\u00A0»</p>` : ""}
+                    </article>
+                  `
+                  )
+                  .join("")}
+              </div>`
+        }
+      `;
+      lexEl.result.querySelectorAll("[data-copy-word]").forEach((elWord) => {
+        elWord.addEventListener("click", () => copyText(elWord.dataset.copyWord));
+      });
+      syncLexEmptyState();
+      return;
+    }
+
+    // Étymologie
+    const et = resp.etymology;
+    if (!et) {
+      lexEl.result.innerHTML = `<div class="lex-summary-bar">${escapeHtml(resp.summary || "Aucune donnée étymologique.")}</div>`;
+      syncLexEmptyState();
+      return;
+    }
+    lexEl.result.innerHTML = `
+      <div class="lex-summary-bar">
+        <span class="cat-badge ${et.is_relevant ? "ok" : "warn"}" style="margin-bottom:6px;display:inline-block;">
+          ${et.is_relevant ? "Étymologie éclairante" : "Étymologie peu pertinente"}
+        </span>
+        <div>${escapeHtml(et.summary || resp.summary || "")}</div>
+      </div>
+      <article class="etym-card">
+        ${
+          et.origin_language || et.root
+            ? `<div class="lex-meta-pills">
+                ${et.origin_language ? `<span class="meta-pill">Origine : ${escapeHtml(et.origin_language)}</span>` : ""}
+                ${et.root ? `<span class="meta-pill">Étymon : ${escapeHtml(et.root)}</span>` : ""}
+              </div>`
+            : ""
+        }
+        ${et.evolution ? `<p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--ink);">${escapeHtml(et.evolution)}</p>` : ""}
+        ${
+          et.family && et.family.length
+            ? `<div>
+                <div class="pane-label" style="margin-bottom:6px;">Mots de la même famille</div>
+                <div class="family-chips">
+                  ${et.family.map((w) => `<button type="button" class="family-chip" data-family-word="${escapeHtml(w)}">${escapeHtml(w)}</button>`).join("")}
+                </div>
+              </div>`
+            : ""
+        }
+        ${
+          et.spelling_tip
+            ? `<div class="info-note"><strong>Astuce d’orthographe :</strong> ${escapeHtml(et.spelling_tip)}</div>`
+            : ""
+        }
+      </article>
+    `;
+    lexEl.result.querySelectorAll("[data-family-word]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        lexEl.input.value = btn.dataset.familyWord;
+        runLexiconLookup();
+      });
+    });
+    syncLexEmptyState();
+  }
+
+  async function runLexiconLookup() {
+    const word = lexEl.input.value.trim();
+    if (!word) {
+      lexEl.error.textContent = "Saisissez d’abord un mot ou un verbe à analyser.";
+      lexEl.error.classList.remove("hidden");
+      lexEl.input.focus();
+      return;
+    }
+    lexEl.error.classList.add("hidden");
+    lexEl.searchBtn.disabled = true;
+    lexEl.spinner.classList.remove("hidden");
+    try {
+      const request = { word, kind: currentLexKind };
+      let resp;
+      if (isTauri) {
+        resp = await invoke("lookup_lexicon", { request });
+      } else {
+        const bridgeResp = await fetch("http://127.0.0.1:47831/api/lexicon", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(request),
+        });
+        if (!bridgeResp.ok) {
+          const data = await bridgeResp.json().catch(() => ({}));
+          throw new Error(
+            data.error ||
+              "Mode aperçu navigateur : lancez l’app desktop Plume (ou utilisez « Usage des temps » hors-ligne)."
+          );
+        }
+        resp = await bridgeResp.json();
+      }
+      renderLexiconResponse(resp);
+    } catch (err) {
+      lexEl.error.textContent = err && err.message ? err.message : String(err);
+      lexEl.error.classList.remove("hidden");
+    } finally {
+      lexEl.searchBtn.disabled = false;
+      lexEl.spinner.classList.add("hidden");
+    }
+  }
+
+  document.querySelectorAll(".lex-rail-btn").forEach((btn) => {
+    btn.addEventListener("click", () => openLexicon(btn.dataset.lexicon));
+  });
+  document.querySelectorAll(".lex-tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      currentLexKind = tab.dataset.lexTab;
+      updateLexiconTabsUI();
+      if (lexEl.input.value.trim()) runLexiconLookup();
+    });
+  });
+  lexEl.close.addEventListener("click", closeLexicon);
+  lexEl.backdrop.addEventListener("click", (e) => {
+    if (e.target === lexEl.backdrop) closeLexicon();
+  });
+  lexEl.form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    runLexiconLookup();
+  });
+  lexEl.guideBtn.addEventListener("click", () => {
+    renderTenseGuide();
+    lexEl.guidePanel.classList.toggle("hidden");
+    syncLexEmptyState();
   });
 
   // Init thème & réglages

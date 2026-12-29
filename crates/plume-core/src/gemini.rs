@@ -199,6 +199,113 @@ impl GeminiClient {
             provider: format!("gemini:{model}"),
         })
     }
+
+    /// Exécute une recherche lexicale (conjugaison, synonymes, antonymes, étymologie).
+    pub async fn lookup_lexicon(
+        &self,
+        req: &crate::lexicon::LexiconRequest,
+    ) -> Result<crate::lexicon::LexiconResponse, PlumeError> {
+        let word = req.word.trim();
+        if word.is_empty() {
+            return Err(PlumeError::EmptyInput);
+        }
+        if self.api_key.is_empty() {
+            return Err(PlumeError::MissingApiKey);
+        }
+
+        let model = req
+            .model
+            .as_deref()
+            .filter(|m| !m.trim().is_empty())
+            .map(normalize_model_name)
+            .unwrap_or_else(|| self.default_model.clone());
+
+        let system_instruction = crate::lexicon::build_lexicon_instruction(req.kind);
+        let response_schema = crate::lexicon::build_lexicon_schema(req.kind);
+        let user_prompt = format!(
+            "Mot ou expression à analyser ({}) :\n<<<\n{}\n>>>",
+            req.kind.label_fr(),
+            word
+        );
+
+        let body = json!({
+            "system_instruction": {
+                "parts": [{ "text": system_instruction }]
+            },
+            "contents": [{
+                "role": "user",
+                "parts": [{ "text": user_prompt }]
+            }],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "responseSchema": response_schema,
+                "thinkingConfig": {
+                    "thinkingLevel": self.default_thinking_level.as_api_str()
+                }
+            }
+        });
+
+        let url = format!("{GEMINI_API_BASE}/{model}:generateContent");
+        let resp = self
+            .http
+            .post(&url)
+            .header("x-goog-api-key", &self.api_key)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| PlumeError::Network(e.to_string()))?;
+
+        let status = resp.status();
+        let raw_text = resp
+            .text()
+            .await
+            .map_err(|e| PlumeError::Network(e.to_string()))?;
+
+        if !status.is_success() {
+            let api_msg = serde_json::from_str::<GeminiEnvelope>(&raw_text)
+                .ok()
+                .and_then(|env| env.error.map(|e| e.message))
+                .unwrap_or_else(|| raw_text.chars().take(240).collect());
+            return Err(match status.as_u16() {
+                401 | 403 => PlumeError::Api(format!("Clé API Gemini invalide ou refusée : {api_msg}")),
+                429 => PlumeError::Api(format!("Quota Gemini atteint momentanément : {api_msg}")),
+                _ => PlumeError::Api(format!("Erreur Gemini ({status}) : {api_msg}")),
+            });
+        }
+
+        let envelope: GeminiEnvelope = serde_json::from_str(&raw_text)
+            .map_err(|e| PlumeError::InvalidResponse(format!("Enveloppe JSON invalide : {e}")))?;
+
+        let model_text = envelope
+            .candidates
+            .first()
+            .and_then(|c| c.content.parts.first())
+            .map(|p| p.text.as_str())
+            .ok_or_else(|| PlumeError::InvalidResponse("Réponse Gemini vide.".to_string()))?;
+
+        #[derive(Debug, Deserialize)]
+        struct LexiconPayload {
+            #[serde(default)]
+            summary: String,
+            #[serde(default)]
+            conjugation: Option<crate::lexicon::ConjugationData>,
+            #[serde(default)]
+            entries: Vec<crate::lexicon::LexicalEntry>,
+            #[serde(default)]
+            etymology: Option<crate::lexicon::EtymologyData>,
+        }
+
+        let payload: LexiconPayload = parse_json_payload(model_text)?;
+        Ok(crate::lexicon::LexiconResponse {
+            word: word.to_string(),
+            kind: req.kind,
+            summary: payload.summary,
+            conjugation: payload.conjugation,
+            entries: payload.entries,
+            etymology: payload.etymology,
+            provider: format!("gemini:{model}"),
+        })
+    }
 }
 
 pub fn normalize_model_name(name: &str) -> String {
@@ -214,6 +321,10 @@ pub fn normalize_model_name(name: &str) -> String {
 }
 
 fn parse_model_payload(raw: &str) -> Result<ModelPayload, PlumeError> {
+    parse_json_payload(raw)
+}
+
+fn parse_json_payload<T: serde::de::DeserializeOwned>(raw: &str) -> Result<T, PlumeError> {
     let cleaned = raw
         .trim()
         .strip_prefix("```json")
@@ -221,7 +332,7 @@ fn parse_model_payload(raw: &str) -> Result<ModelPayload, PlumeError> {
         .map(|s| s.strip_suffix("```").unwrap_or(s).trim())
         .unwrap_or_else(|| raw.trim());
 
-    if let Ok(parsed) = serde_json::from_str::<ModelPayload>(cleaned) {
+    if let Ok(parsed) = serde_json::from_str::<T>(cleaned) {
         return Ok(parsed);
     }
 
@@ -230,7 +341,7 @@ fn parse_model_payload(raw: &str) -> Result<ModelPayload, PlumeError> {
         if start < end {
             let slice = &cleaned[start..=end];
             if let Ok(value) = serde_json::from_str::<Value>(slice) {
-                if let Ok(parsed) = serde_json::from_value::<ModelPayload>(value) {
+                if let Ok(parsed) = serde_json::from_value::<T>(value) {
                     return Ok(parsed);
                 }
             }
