@@ -45,17 +45,19 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            target: aarch64-apple-darwin
+            target: universal-apple-darwin
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
             bundles: "--bundles dmg"
           - os: windows-latest
             target: x86_64-pc-windows-msvc
+            rust_targets: x86_64-pc-windows-msvc
             bundles: "--bundles msi --bundles nsis"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.rust_targets }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
@@ -108,7 +110,7 @@ jobs:
           NOTES=$(printf '%s\n' \
             "Plume ${TAG} — Correcteur & reformulation française (Rust + Tauri 2 + extension Chrome)." \
             "" \
-            "- **macOS (Apple Silicon)** : fichier \`.dmg\`" \
+            "- **macOS (Universel : Apple Silicon ARM + Intel x64)** : fichier \`.dmg\`" \
             "- **Windows (x64)** : installateur \`.msi\` ou \`.exe\`" \
             "- **Chrome** : archive \`plume-chrome-extension.zip\` (à décompresser et charger dans \`chrome://extensions\`)" \
             "" \
