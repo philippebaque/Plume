@@ -864,6 +864,53 @@ html, body {
   text-decoration: underline;
 }
 
+.footer-keys-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.footer-keys-label {
+  color: var(--warn);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.footer-key-pill {
+  border: 1px solid color-mix(in srgb, var(--warn) 38%, var(--line));
+  background: color-mix(in srgb, var(--warn-soft) 72%, var(--paper-card));
+  color: var(--warn);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  line-height: 1.45;
+  transition: filter 120ms ease, border-color 120ms ease;
+}
+
+.footer-key-pill:hover {
+  border-color: var(--warn);
+  filter: brightness(0.96);
+}
+
+[data-theme="dark"] .footer-key-pill:hover {
+  filter: brightness(1.12);
+}
+
+.footer-keys-ok {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border: 1px solid color-mix(in srgb, var(--ok) 28%, transparent);
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  line-height: 1.45;
+}
+
 /* Settings & Help extras */
 .section-divider {
   font-size: 11px;

@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.3.2",
+    version: "0.3.3",
     release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -116,6 +116,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     statusSubtitle: document.getElementById("status-subtitle"),
     footerVersion: document.getElementById("footer-version"),
     footerAuthor: document.getElementById("footer-author"),
+    footerMissingKeys: document.getElementById("footer-missing-keys"),
     btnFooterUpdates: document.getElementById("btn-footer-updates"),
     aboutVersion: document.getElementById("about-version"),
     aboutDate: document.getElementById("about-date"),
@@ -931,11 +932,72 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     }
   }
 
+  function renderFooterMissingKeys(cfg) {
+    if (!el.footerMissingKeys || !cfg) return;
+    const missing = [];
+    if (!cfg.has_mistral_key) {
+      missing.push({
+        label: "Mistral AI",
+        hint: "payante, peu chère dès déc. 2026",
+        title:
+          "Clé Mistral AI absente — meilleure qualité naturelle en français (API payante mais très abordable depuis déc. 2026 : ~0,15 $/M entrée). Cliquer pour l’ajouter.",
+        fieldId: "cfg-mistral-key",
+      });
+    }
+    if (!cfg.has_api_key) {
+      missing.push({
+        label: "Gemini",
+        hint: "textes longs",
+        title:
+          "Clé Gemini absente — très performante sur les textes longs et la préservation du balisage (Markdown, LaTeX, HTML). Cliquer pour l’ajouter.",
+        fieldId: "cfg-api-key",
+      });
+    }
+    if (!cfg.has_groq_key) {
+      missing.push({
+        label: "Groq",
+        hint: "gratuit, rapide",
+        title:
+          "Clé Groq absente — filet de sécurité quasi instantané et gratuit si Mistral/Gemini sont indisponibles. Cliquer pour l’ajouter.",
+        fieldId: "cfg-groq-key",
+      });
+    }
+
+    el.footerMissingKeys.classList.remove("hidden");
+    if (missing.length === 0) {
+      el.footerMissingKeys.innerHTML =
+        '<span class="footer-sep" aria-hidden="true">·</span>' +
+        '<span class="footer-keys-ok" title="Mistral AI, Gemini et Groq sont tous configurés">✓ 3/3 clés actives</span>';
+      return;
+    }
+
+    const labelText = missing.length === 1 ? "Clé manquante :" : "Clés manquantes :";
+    el.footerMissingKeys.innerHTML =
+      `<span class="footer-sep" aria-hidden="true">·</span>` +
+      `<span class="footer-keys-label">${labelText}</span>` +
+      missing
+        .map(
+          (item) =>
+            `<button type="button" class="footer-key-pill" data-open-key="${item.fieldId}" title="${escapeHtml(item.title)}">+ ${escapeHtml(item.label)} <span style="font-weight:400;opacity:0.85;">(${escapeHtml(item.hint)})</span></button>`
+        )
+        .join("");
+
+    el.footerMissingKeys.querySelectorAll("[data-open-key]").forEach((btn) => {
+      btn.addEventListener("click", () => openSettings(btn.dataset.openKey));
+    });
+  }
+
   async function loadSettings() {
     if (!isTauri) {
       el.statusSubtitle.textContent = "Aperçu navigateur (pont local si actif)";
       applyAppInfo(APP_FALLBACK_INFO);
       syncModelSelectors(activeModel);
+      fetch("http://127.0.0.1:47831/health")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((health) => {
+          if (health) renderFooterMissingKeys(health);
+        })
+        .catch(() => {});
       return;
     }
     try {
@@ -969,7 +1031,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         el.cfgMistralStatus.classList.toggle("key-ok", Boolean(cfg.has_mistral_key));
         el.cfgMistralStatus.textContent = cfg.has_mistral_key
           ? `✓ Clé Mistral enregistrée (${cfg.mistral_key_masked}). Laissez vide pour la conserver.`
-          : "Priorité française élevée (ignoré automatiquement si la clé est vide).";
+          : "Priorité française élevée (API payante mais peu chère depuis déc. 2026 ; ignoré si vide).";
       }
       if (el.cfgGroqModel) {
         el.cfgGroqModel.value = cfg.groq_model || "openai/gpt-oss-120b";
@@ -978,8 +1040,10 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         el.cfgGroqStatus.classList.toggle("key-ok", Boolean(cfg.has_groq_key));
         el.cfgGroqStatus.textContent = cfg.has_groq_key
           ? `✓ Clé Groq enregistrée (${cfg.groq_key_masked}). Laissez vide pour la conserver.`
-          : "Filet de sécurité ultra rapide (ignoré automatiquement si la clé est vide).";
+          : "Filet de sécurité ultra rapide et gratuit (ignoré automatiquement si la clé est vide).";
       }
+
+      renderFooterMissingKeys(cfg);
 
       const scStrict = formatShortcutDisplay(el.cfgShortcut.value);
       el.shortcutHint.textContent = scStrict;
@@ -992,7 +1056,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     }
   }
 
-  function openSettings() {
+  function openSettings(focusFieldId) {
     closeHelp();
     el.settingsSavedMsg.classList.add("hidden");
     el.settingsSavedMsg.classList.remove("is-error");
@@ -1002,6 +1066,15 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     loadSettings();
     el.settingsBackdrop.classList.remove("hidden");
     el.settingsBackdrop.setAttribute("aria-hidden", "false");
+    if (typeof focusFieldId === "string" && focusFieldId) {
+      setTimeout(() => {
+        const target = document.getElementById(focusFieldId);
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+          target.focus();
+        }
+      }, 60);
+    }
   }
 
   function closeSettings() {

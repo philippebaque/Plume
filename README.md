@@ -1,6 +1,6 @@
 # Plume — Correcteur & reformulation française
 
-**Version :** `v0.3.2` · **Date de version :** `2026-12-29`  
+**Version :** `v0.3.3` · **Date de version :** `2026-12-29`  
 **Auteur :** Philippe BAQUE - philippe@baque.fr
 
 Application de bureau (**Rust + Tauri 2**, présente dans le **Dock et la barre des menus macOS**, ainsi que dans la **zone de notification Windows**) accompagnée d'une **extension Chrome (Manifest V3)** pour corriger l'orthographe, la grammaire, la conjugaison, la ponctuation et la typographie française, et proposer des reformulations ciblées grâce à la **chaîne prioritaire Mistral AI → Gemini → Groq** (configurable dans les Réglages, avec saut automatique des clés non renseignées).
@@ -11,13 +11,13 @@ Le but de **Plume** est d'offrir un **assistant de relecture et d'amélioration 
 
 ## Intérêt
 
-- **Respecte votre style :** contrairement à un chatbot classique qui réécrit vos phrases « à sa sauce », Plume applique des consignes strictes de correcteur professionnel, liste chaque modification et montre un *diff* mot-à-mot.
-- **Protège vos documents techniques :** préserve intact le balisage **Markdown**, **LaTeX** et **HTML** en ne corrigeant que le texte visible.
+- **Respecte votre style (zéro reformulation en mode strict) :** contrairement à un chatbot classique qui réécrit vos phrases « à sa sauce », Plume verrouille le vocabulaire, les tournures et le registre (familier/courant/soutenu), liste chaque modification, montre un *diff* mot-à-mot et applique une **règle anti-instruction** (les questions ou ordres contenus dans le texte entre `<<<` et `>>>` ne sont jamais exécutés).
+- **Protège vos documents techniques :** préserve intact le balisage **Markdown**, **LaTeX** et **HTML**, ainsi que les **blocs de code, variables, URL, e-mails et noms propres**, en ne corrigeant que le texte visible.
 - **Outil de langue tout-en-un :** combine correction, détection de lourdeurs, reformulation ciblée, **dictionnaire structuré** (style Larousse / Le Robert avec liens vers les sources), **conjugaison complète avec explication de l'usage des temps en français**, **synonymes**, **antonymes** et **étymologie** (uniquement quand elle éclaire le sens ou l'orthographe).
-- **Rapide et résilient (v0.3.2) :** seul le ton **Plus clair** est activé par défaut pour des réponses plus rapides (les 5 autres tons s'activent en un clic), la typographie française de base fonctionne **hors-ligne**, et Plume enchaîne par défaut **Mistral AI** (`mistral-small-latest`) → **Gemini** → **Groq** (`openai/gpt-oss-120b`), en sautant automatiquement les fournisseurs sans clé API.
+- **Rapide et résilient (v0.3.3) :** seul le ton **Plus clair** est activé par défaut pour des réponses plus rapides (les 5 autres tons s'activent en un clic), la typographie française de base fonctionne **hors-ligne**, Plume enchaîne par défaut **Mistral AI** (`mistral-small-latest`) → **Gemini** → **Groq** (`openai/gpt-oss-120b`), et **le pied de page indique discrètement les clés API manquantes** (cliquables pour ouvrir directement le bon champ dans **Réglages**).
 - **Respectueux de la vie privée :** vos clés API (Mistral AI, Gemini, Groq) restent stockées localement (`0600` sous Unix) et aucun serveur tiers n'est interposé.
 
-## Ordre de priorité & trace en direct (`v0.3.2`)
+## Ordre de priorité & trace en direct (`v0.3.3`)
 
 Pour obtenir le meilleur équilibre entre qualité en français, latence et disponibilité, Plume applique par défaut l'ordre **`Mistral AI → Gemini → Groq`** (modifiable en un clic dans **Réglages → Ordre de priorité des assistants IA**) :
 
@@ -31,13 +31,12 @@ flowchart LR
     Q -- "Succès" --> R3["Réponse + trace « secours 2 : Groq »"]
 ```
 
-- **1er — Mistral AI (`mistral-small-latest`) :** entraîné avec une forte priorité sur le français, il gère finement les nuances, les accords complexes et la typographie française (`« … »`, espaces insécables) sans « américaniser » les tournures. *Vigilance confidentialité :* sur le plan gratuit (*Experiment*), les données pouvant servir à l'entraînement des modèles, évitez d'y envoyer des contenus sensibles.
+- **1er — Mistral AI (`mistral-small-latest`) :** entraîné avec une forte priorité sur le français, il gère finement les nuances, les accords complexes et la typographie française (`« … »`, espaces insécables) sans « américaniser » les tournures. *Tarification décembre 2026 :* l'API Mistral n'est plus incluse dans le mode gratuit, mais reste **payante à un coût très faible** (~`0,15 $/M` jetons en entrée et ~`0,60 $/M` en sortie sur `mistral-small-latest`).
 - **2e — Google Gemini :** très performant sur les **textes longs**, la préservation du balisage (Markdown, LaTeX, HTML) et comme relais polyvalent rapide (délai maximal de 20 s par tentative lorsqu'un autre assistant suit, sans jamais basculer vers `gemini-4-neon`).
-- **3e — Groq (`openai/gpt-oss-120b`) :** filet de sécurité quasi instantané si Mistral et Gemini sont saturés ou indisponibles. *(Note décembre 2026 : `llama-3.3-70b-versatile` ayant été retiré des offres gratuites/développeur le 16 août 2026, Plume utilise par défaut le remplaçant officiel **`openai/gpt-oss-120b`**, puis essaie automatiquement `openai/gpt-oss-20b` et `llama-3.3-70b-versatile` pour les comptes Enterprise.)*
-- **Saut automatique des clés absentes :** si aucune clé Mistral n'est renseignée, Plume interroge directement Gemini puis Groq ; si seule la clé Groq est présente, il l'utilise immédiatement.
+- **3e — Groq (`openai/gpt-oss-120b`) :** filet de sécurité quasi instantané et gratuit si Mistral et Gemini sont saturés ou indisponibles. *(Note décembre 2026 : `llama-3.3-70b-versatile` ayant été retiré des offres gratuites/développeur le 16 août 2026, Plume utilise par défaut le remplaçant officiel **`openai/gpt-oss-120b`**, puis essaie automatiquement `openai/gpt-oss-20b` et `llama-3.3-70b-versatile` pour les comptes Enterprise.)*
+- **Saut automatique & indicateur en pied de page :** si aucune clé Mistral n'est renseignée, Plume interroge directement Gemini puis Groq ; en bas de la fenêtre principale, de discrètes pastilles cliquables signalent les clés manquantes (ex. `Clés manquantes : + Mistral AI · + Groq`) pour repérer immédiatement les pistes d'amélioration.
 - **Quand inverser l'ordre dans les Réglages ?**
-  - **Textes sensibles / confidentiels** → sélectionnez **`Gemini → Mistral AI → Groq`** (compte pro/facturé) ou **`Groq → Gemini → Mistral AI`**.
-  - **Textes très longs** (rapports, docs complets) → sélectionnez **`Gemini → Mistral AI → Groq`**.
+  - **Textes très longs** (rapports, docs complets) ou si vous préférez débuter par une offre gratuite → sélectionnez **`Gemini → Mistral AI → Groq`** ou **`Groq → Gemini → Mistral AI`**.
 - **Transparence en entête (en direct) :** pendant et après chaque recherche (fenêtre principale **et** pop-up Dictionnaire/Conjugaison/Synonymes/Antonymes/Étymologie), une **pastille discrète en entête** affiche l'assistant sollicité, les éventuels *timeouts* ou erreurs (`503`, `402`, `429`), et les bascules vers le secours 1 ou 2 (ex. `Mistral AI (402 crédits) → Gemini · gemini-3.5-flash-lite ✓ [secours 1] · 1,4 s`). Un clic sur cette pastille déplie le détail chronologique de chaque tentative avec niveau et durée.
 
 ## Usage au quotidien
@@ -55,7 +54,7 @@ Les instructions reproduisent fidèlement trois pratiques dédiées à une relec
 
 - **Correction stricte (façon correcteur)**
   > « Corrige uniquement l'orthographe, la grammaire, la conjugaison et la typographie française (espaces insécables, guillemets, majuscules) sans modifier mon style ni la structure de mes phrases. Liste ensuite les corrections effectuées. »
-- **Préservation du balisage** (détection automatique `Markdown`, `LaTeX`, `HTML` + vérification d'intégrité post-correction)
+- **Préservation du balisage & sécurité anti-instruction** (détection automatique `Markdown`, `LaTeX`, `HTML` + protection explicite des variables, URL, e-mails, noms propres + vérification d'intégrité post-correction)
   > « Ne touche pas aux balises/commandes, corrige uniquement le texte visible. »
 - **Vérification de style / lourdeurs**
   > « Signale les répétitions, les phrases trop longues ou les tournures passives sans réécrire le texte, et propose des alternatives entre parenthèses. »
@@ -93,18 +92,18 @@ Les instructions reproduisent fidèlement trois pratiques dédiées à une relec
 
 ```text
 .
-├── Cargo.toml                         # Workspace Rust v0.3.2 (default-members = plume-core)
+├── Cargo.toml                         # Workspace Rust v0.3.3 (default-members = plume-core)
 ├── crates/
 │   └── plume-core/                    # Moteur Rust pur : prompts, Gemini, secours Mistral/Groq, balisage, typo FR, lexique, diff, updater, pont HTTP
 │       └── src/
 │           ├── config.rs              # Lecture/écriture sécurisée (0600 Unix) de la configuration
 │           ├── diff.rs                # Diff mot-à-mot (similar)
 │           ├── fallback.rs            # Client JSON compatible OpenAI pour Mistral AI & Groq (chaîne de secours)
-│           ├── gemini.rs              # Orchestrateur principal (Gemini → Mistral AI → Groq) & retry rapide
+│           ├── gemini.rs              # Orchestrateur principal (Mistral AI → Gemini → Groq configurable) & trace en direct
 │           ├── lexicon.rs             # Prompts & schémas JSON : dictionnaire, conjugaison, synonymes, antonymes, étymologie
 │           ├── lib.rs                 # Exports publics + tests unitaires
 │           ├── markup.rs              # Détection & vérification d'intégrité Markdown / LaTeX / HTML
-│           ├── prompts.rs             # Prompts français exacts & schémas JSON (6 tons)
+│           ├── prompts.rs             # Prompts français stricts, protection entités, anti-injection & schémas JSON (6 tons)
 │           ├── server.rs              # Pont local optionnel 127.0.0.1:47831 pour l'extension Chrome
 │           ├── typography.rs          # Règles déterministes de typographie française
 │           ├── types.rs               # Types partagés serde
@@ -115,11 +114,11 @@ Les instructions reproduisent fidèlement trois pratiques dédiées à une relec
 │   │   └── src-tauri/                 # Rust/ObjC Tauri (tray.rs, selection.rs, macos_services.{m,rs}, lib.rs, Info.plist)
 │   └── extension/                     # Extension Chrome Manifest V3
 │       ├── manifest.json
-│       ├── background.js              # Menu contextuel, raccourcis Alt+Shift+P/Y/R, routage pont / Gemini / Mistral / Groq
+│       ├── background.js              # Menu contextuel, raccourcis Alt+Shift+P/Y/R, routage pont / Mistral / Gemini / Groq
 │       ├── content.js                 # Bouton flottant & fenêtre intégrée isolée en Shadow DOM
 │       ├── popup.{html,css,js}        # Popup rapide depuis la barre d'outils Chrome
-│       ├── options.{html,js}          # Réglages (clés Gemini/Mistral/Groq), aide, version et auteur
-│       └── prompts.js                 # Prompts synchronisés (6 tons) + typographie locale protégée
+│       ├── options.{html,js}          # Réglages (ordre & clés Mistral/Gemini/Groq), aide, version et auteur
+│       └── prompts.js                 # Prompts synchronisés (6 tons, anti-injection) + typographie locale protégée
 └── .github/workflows/ci.yml           # Tests Rust, paquet extension et builds macOS (.dmg universel) / Windows (.msi/.exe)
 ```
 
@@ -145,13 +144,13 @@ cargo tauri build   # Installateur natif (.dmg / .app sur macOS, .msi / .exe sur
 
 ### 3. Obtenir les clés API (Mistral AI, Gemini et Groq)
 
-Toutes les clés sont stockées **localement** dans votre fichier de configuration (`0600` sous Unix) et peuvent aussi être fournies via variables d'environnement. Tout fournisseur sans clé est simplement ignoré.
+Toutes les clés sont stockées **localement** dans votre fichier de configuration (`0600` sous Unix) et peuvent aussi être fournies via variables d'environnement. Tout fournisseur sans clé est simplement ignoré (et signalé discrètement en bas de la fenêtre).
 
 #### 1er par défaut — Mistral AI (`MISTRAL_API_KEY`)
 1. Créez un compte ou connectez-vous sur https://console.mistral.ai/.
 2. Allez dans **API Keys** (https://console.mistral.ai/api-keys) puis cliquez sur **Create new key**.
 3. Copiez la clé (elle n'est affichée qu'une seule fois) et collez-la dans **Réglages → Clé API Mistral AI** (modèle par défaut : `mistral-small-latest`).
-4. **Plan & confidentialité :** le plan gratuit (*Experiment*) offre un volume généreux, mais les données peuvent servir à entraîner les modèles (évitez les documents confidentiels, ou basculez sur *Gemini → Mistral → Groq* dans les Réglages). Selon votre compte, l'API peut aussi nécessiter l'activation de la facturation dans *Admin Panel → Billing* (sinon erreur `402`).
+4. **Tarification (décembre 2026) :** l'API Mistral n'est plus incluse dans le mode gratuit, mais reste **payante à un coût très abordable** (env. `0,15 $/M` jetons en entrée et `0,60 $/M` en sortie pour `mistral-small-latest`). Activez la facturation / des crédits prépayés dans *Admin Panel → Billing*, sinon l'API renvoie une erreur `402`.
 
 #### 2e par défaut — Google Gemini (`GEMINI_API_KEY`)
 1. Rendez-vous sur https://aistudio.google.com/apikey et connectez-vous avec votre compte Google.

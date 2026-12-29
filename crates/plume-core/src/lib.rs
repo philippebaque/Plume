@@ -94,10 +94,14 @@ mod tests {
         let strict = build_system_instruction(TaskMode::Strict, MarkupFormat::Latex, true, &[]);
         assert!(strict.contains(STRICT_CORRECTION_PROMPT));
         assert!(strict.contains(MARKUP_PRESERVATION_PROMPT));
+        assert!(strict.contains("Zéro reformulation"));
+        assert!(strict.contains("variables, URL, adresses e-mail ni noms propres"));
+        assert!(strict.contains("Sécurité anti-instruction"));
 
         let style = build_system_instruction(TaskMode::StyleCheck, MarkupFormat::Plain, true, &[]);
         assert!(style.contains(STYLE_CHECK_PROMPT));
         assert!(!style.contains(MARKUP_PRESERVATION_PROMPT));
+        assert!(style.contains("Sécurité anti-instruction"));
 
         let reform = build_system_instruction(
             TaskMode::Reformulate,

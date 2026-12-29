@@ -240,11 +240,12 @@
       </section>
     </main>
 
-    <!-- Pied de page discret : version, date et auteur -->
+    <!-- Pied de page discret : version, date, auteur et clés API manquantes -->
     <footer class="app-footer">
-      <span id="footer-version">Plume v0.3.2 · 2026-12-29</span>
+      <span id="footer-version">Plume v0.3.3 · 2026-12-29</span>
       <span class="footer-sep" aria-hidden="true">·</span>
       <span id="footer-author">Philippe BAQUE - philippe@baque.fr</span>
+      <span id="footer-missing-keys" class="footer-keys-wrap hidden" aria-live="polite"></span>
       <button id="btn-footer-updates" class="footer-link" type="button">Vérifier les mises à jour</button>
     </footer>
   </div>
@@ -267,7 +268,7 @@
           </select>
           <small class="field-hint">
             Tout assistant sans clé API est sauté automatiquement.
-            <strong>Confidentialité :</strong> sur le plan gratuit (Experiment) de Mistral, évitez les documents sensibles et choisissez Gemini ou Groq en 1er.
+            Depuis <strong>déc. 2026</strong>, l’API Mistral est <strong>payante mais très abordable</strong> (~0,15 $/M jetons en entrée) : activez la facturation pour éviter l’erreur <code>402</code>.
           </small>
         </div>
 
@@ -279,6 +280,7 @@
           <small id="cfg-mistral-status" class="field-hint">Qualité française élevée (nuances, accords, typographie « »). Ignoré automatiquement si vide.</small>
           <small class="field-hint">
             <a href="https://console.mistral.ai/api-keys" class="inline-link" data-external-url="https://console.mistral.ai/api-keys">console.mistral.ai/api-keys</a>
+            — API payante mais peu chère depuis déc. 2026 (~0,15 $/M entrée, ~0,60 $/M sortie sur <code>mistral-small-latest</code>).
           </small>
         </div>
 
@@ -386,7 +388,7 @@
 
         <div class="update-box">
           <div class="update-box-row">
-            <span id="settings-update-status" class="field-hint">Version actuelle : v0.3.2 (2026-12-29)</span>
+            <span id="settings-update-status" class="field-hint">Version actuelle : v0.3.3 (2026-12-29)</span>
             <button id="btn-settings-check-update" type="button" class="secondary-btn compact-btn">Vérifier</button>
           </div>
         </div>
@@ -425,8 +427,8 @@
         <section class="help-section">
           <h3>Comment l’utiliser</h3>
           <ul class="help-list">
-            <li><strong>Correction stricte :</strong> corrige uniquement l’orthographe, la grammaire, la conjugaison et la typographie française (espaces insécables, guillemets, majuscules) et liste chaque correction.</li>
-            <li><strong>Préserver le balisage :</strong> actif par défaut pour Markdown, LaTeX et HTML afin de ne corriger que le texte visible sans altérer les balises ni les commandes.</li>
+            <li><strong>Correction stricte :</strong> corrige uniquement l’orthographe, la grammaire, la conjugaison et la typographie française (espaces insécables, guillemets, majuscules) sans reformuler ni changer le registre, et liste chaque correction.</li>
+            <li><strong>Préserver le balisage &amp; anti-instruction :</strong> actif par défaut pour Markdown, LaTeX et HTML afin de protéger les balises, variables, URL, e-mails et noms propres ; les ordres ou questions présents dans le texte ne sont jamais exécutés.</li>
             <li><strong>Style &amp; lourdeurs :</strong> signale les répétitions, phrases trop longues et tournures passives sans réécrire le texte, avec suggestions entre parenthèses.</li>
             <li><strong>Reformuler :</strong> propose jusqu’à 6 registres au choix (<em>Plus clair</em> coché par défaut pour des réponses rapides, plus 5 autres tons optionnels).</li>
             <li><strong>Outils de langue (sous les modes) :</strong> <em>Dictionnaire</em> (définition structurée style Larousse / Le Robert avec liens vers les sources), <em>Conjugaison</em> complète avec aide sur l’usage des temps en français (y compris hors-ligne), <em>Synonymes</em>, <em>Antonymes</em> et <em>Étymologie</em> lorsqu’elle est éclairante.</li>
@@ -436,17 +438,17 @@
         </section>
 
         <section class="help-section">
-          <h3>Ordre de priorité (qualité, latence &amp; confidentialité)</h3>
+          <h3>Ordre de priorité (qualité, latence &amp; fiabilité)</h3>
           <p>
-            <strong>Plume v0.3.2</strong> utilise par défaut la chaîne <strong>Mistral AI → Gemini → Groq</strong> et <strong>saute automatiquement</strong> tout assistant dont la clé API n’est pas renseignée :
+            <strong>Plume v0.3.3</strong> utilise par défaut la chaîne <strong>Mistral AI → Gemini → Groq</strong> et <strong>saute automatiquement</strong> tout assistant dont la clé API n’est pas renseignée. Les clés manquantes sont affichées discrètement en bas de la fenêtre.
           </p>
           <ol class="help-list">
-            <li><strong>1er — Mistral AI (<code>mistral-small-latest</code>) :</strong> priorité au français (nuances, accords complexes, typographie « » sans angliciser les tournures).</li>
+            <li><strong>1er — Mistral AI (<code>mistral-small-latest</code>) :</strong> priorité au français (nuances, accords complexes, typographie « » sans angliciser les tournures). <em>Payante mais très abordable depuis déc. 2026</em> (~0,15 $/M entrée, ~0,60 $/M sortie).</li>
             <li><strong>2e — Google Gemini :</strong> excellent relais, très performant sur les textes longs et la préservation du balisage (Markdown, LaTeX, HTML).</li>
-            <li><strong>3e — Groq (<code>openai/gpt-oss-120b</code>) :</strong> filet de sécurité quasi instantané si Mistral et Gemini sont saturés ou indisponibles.</li>
+            <li><strong>3e — Groq (<code>openai/gpt-oss-120b</code>) :</strong> filet de sécurité quasi instantané et gratuit si Mistral et Gemini sont saturés ou indisponibles.</li>
           </ol>
           <p class="field-hint">
-            <strong>Quand inverser l’ordre dans Réglages ?</strong> Pour des <em>textes sensibles/confidentiels</em> (le plan gratuit Experiment de Mistral peut servir à l’entraînement) ou des <em>textes très longs</em>, choisissez <strong>Gemini → Mistral AI → Groq</strong> ou <strong>Groq → Gemini → Mistral AI</strong>.
+            <strong>Quand inverser l’ordre dans Réglages ?</strong> Pour des <em>textes très longs</em> ou si vous préférez débuter par une offre gratuite, choisissez <strong>Gemini → Mistral AI → Groq</strong> ou <strong>Groq → Gemini → Mistral AI</strong>.
           </p>
         </section>
 
@@ -468,7 +470,7 @@
           <h3>Obtenir une clé API Mistral AI (1er par défaut)</h3>
           <ol class="help-list">
             <li>Connectez-vous sur <a href="https://console.mistral.ai/api-keys" class="inline-link" data-external-url="https://console.mistral.ai/api-keys">console.mistral.ai/api-keys</a> (Mistral Studio).</li>
-            <li>Vérifiez votre plan dans <em>Admin Panel → Billing</em> (le plan gratuit <em>Experiment</em> ou des crédits prépayés doivent être actifs, sinon l’API peut retourner une erreur <code>402</code>).</li>
+            <li>Activez la facturation dans <em>Admin Panel → Billing</em> : depuis <strong>décembre 2026</strong>, l’API Mistral est <strong>payante mais très peu chère</strong> (env. <code>0,15 $/M</code> jetons en entrée et <code>0,60 $/M</code> en sortie sur <code>mistral-small-latest</code> ; sans crédit actif, l’API renvoie une erreur <code>402</code>).</li>
             <li>Cliquez sur <strong>New key / Create new key</strong>, nommez-la (ex. <code>Plume</code>) puis copiez-la immédiatement (elle n’est affichée qu’une seule fois).</li>
             <li>Collez-la dans <strong>Réglages → Clé API Mistral AI</strong> puis cliquez sur <strong>Enregistrer</strong>.</li>
           </ol>
@@ -506,7 +508,7 @@
         <section class="help-section about-card">
           <div class="about-row">
             <strong>Version</strong>
-            <span id="about-version">v0.3.2</span>
+            <span id="about-version">v0.3.3</span>
           </div>
           <div class="about-row">
             <strong>Date de version</strong>
