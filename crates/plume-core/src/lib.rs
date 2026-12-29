@@ -97,6 +97,14 @@ mod tests {
         assert!(reform.contains("Familier"));
         assert!(reform.contains("Plus technique"));
         assert!(reform.contains(MARKUP_PRESERVATION_PROMPT));
+
+        let reform_default = build_system_instruction(TaskMode::Reformulate, MarkupFormat::Plain, false, &[]);
+        assert!(reform_default.contains("Plus clair"));
+        assert!(!reform_default.contains("Plus précis"));
+        assert!(!reform_default.contains("Plus formel"));
+        assert!(!reform_default.contains("Professionnel"));
+        assert!(!reform_default.contains("Familier"));
+        assert!(!reform_default.contains("Plus technique"));
     }
 
     #[test]

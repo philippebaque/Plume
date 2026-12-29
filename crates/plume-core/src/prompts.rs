@@ -60,7 +60,7 @@ l'alternative proposée dans `corrected`, et une explication courte dans `reason
         }
         TaskMode::Reformulate => {
             let selected_tones = if tones.is_empty() {
-                &ReformulationTone::ALL[..]
+                &[ReformulationTone::Clear][..]
             } else {
                 tones
             };

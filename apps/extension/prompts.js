@@ -76,7 +76,7 @@ export function buildSystemInstruction(mode, effectiveMarkup, preserveMarkup, to
       "Dans `changes`, liste chaque signalement (repetition, phrase_longue, voix_passive, lourdeur)."
     );
   } else {
-    const selected = tones.length ? tones : Object.keys(TONE_INSTRUCTIONS);
+    const selected = tones.length ? tones : ["clear"];
     parts.push(
       "Propose une version corrigée dans `result_text` (correction stricte sans réécrire le style), " +
       "puis propose dans `reformulations` une reformulation fidèle au sens pour chacun des registres demandés :"
