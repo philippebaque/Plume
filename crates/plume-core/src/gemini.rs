@@ -71,6 +71,14 @@ struct ModelPayload {
     reformulations: Vec<ReformulationItem>,
 }
 
+/// Ordre dédié à « Mot oublié » : Gemini d'abord (culture littéraire & offre gratuite),
+/// puis Groq (gratuit, instantané), et Mistral AI en dernier afin d'économiser les jetons Mistral payants.
+pub const FORGOTTEN_WORD_ORDER: [ProviderId; 3] = [
+    ProviderId::Gemini,
+    ProviderId::Groq,
+    ProviderId::Mistral,
+];
+
 impl GeminiClient {
     pub fn new(api_key: impl Into<String>, default_model: impl Into<String>) -> Self {
         let http = Client::builder()
@@ -306,6 +314,86 @@ impl GeminiClient {
         Ok(response)
     }
 
+    /// Génère une fiche de « mot oublié » en interrogeant Gemini en priorité, puis Groq, puis Mistral AI.
+    pub async fn generate_forgotten_word(
+        &self,
+        req: &crate::lexicon::ForgottenWordRequest,
+    ) -> Result<crate::lexicon::ForgottenWordResponse, PlumeError> {
+        self.generate_forgotten_word_with_trace(req, |_| {}).await
+    }
+
+    /// Version instrumentée de `generate_forgotten_word` qui notifie chaque tentative en direct.
+    pub async fn generate_forgotten_word_with_trace<F>(
+        &self,
+        req: &crate::lexicon::ForgottenWordRequest,
+        mut on_trace: F,
+    ) -> Result<crate::lexicon::ForgottenWordResponse, PlumeError>
+    where
+        F: FnMut(&[ProviderAttempt]) + Send,
+    {
+        if !self.has_any_api_key() {
+            return Err(PlumeError::MissingApiKey);
+        }
+
+        let model = req
+            .model
+            .as_deref()
+            .filter(|m| !m.trim().is_empty())
+            .map(normalize_model_name)
+            .unwrap_or_else(|| self.default_model.clone());
+
+        let system_instruction = crate::lexicon::build_forgotten_word_instruction();
+        let response_schema = crate::lexicon::build_forgotten_word_schema();
+
+        let excluded: Vec<String> = req
+            .exclude_words
+            .iter()
+            .map(|w| w.trim().to_string())
+            .filter(|w| !w.is_empty())
+            .take(40)
+            .collect();
+
+        let user_prompt = if excluded.is_empty() {
+            "Propose un mot oublié de la langue française (varié, expressif, réellement réutilisable au quotidien) et construis sa fiche en 6 blocs.".to_string()
+        } else {
+            format!(
+                "Propose un mot oublié de la langue française différent de cette liste d’exclusions :\n{}\nConstruis sa fiche en 6 blocs.",
+                excluded.join(", ")
+            )
+        };
+
+        let (provider_label, model_text, fallback_warning, attempts) = self
+            .execute_provider_chain_with_order(
+                FORGOTTEN_WORD_ORDER,
+                &model,
+                self.default_thinking_level,
+                &system_instruction,
+                &response_schema,
+                &user_prompt,
+                &mut on_trace,
+            )
+            .await?;
+
+        let mut data: crate::lexicon::ForgottenWordData = parse_json_payload(&model_text)?;
+        if !data.word.trim().is_empty() {
+            data.sources = crate::lexicon::default_dictionary_sources(&data.word);
+        }
+
+        let provider = if fallback_warning.is_some() {
+            format!("{provider_label} (secours)")
+        } else {
+            provider_label
+        };
+
+        let mut response = crate::lexicon::ForgottenWordResponse {
+            data,
+            provider,
+            attempts,
+        };
+        crate::lexicon::sanitize_forgotten_word_response(&mut response);
+        Ok(response)
+    }
+
     /// Exécute la chaîne selon `self.provider_order` (défaut : Mistral AI → Gemini → Groq).
     /// Tout fournisseur sans clé API renseignée est automatiquement ignoré.
     async fn execute_provider_chain<F>(
@@ -320,13 +408,37 @@ impl GeminiClient {
     where
         F: FnMut(&[ProviderAttempt]) + Send,
     {
+        self.execute_provider_chain_with_order(
+            self.provider_order.sequence(),
+            requested_model,
+            thinking_level,
+            system_instruction,
+            response_schema,
+            user_prompt,
+            on_trace,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn execute_provider_chain_with_order<F>(
+        &self,
+        order: [ProviderId; 3],
+        requested_model: &str,
+        thinking_level: ThinkingLevel,
+        system_instruction: &str,
+        response_schema: &Value,
+        user_prompt: &str,
+        on_trace: &mut F,
+    ) -> Result<(String, String, Option<String>, Vec<ProviderAttempt>), PlumeError>
+    where
+        F: FnMut(&[ProviderAttempt]) + Send,
+    {
         let mut errors: Vec<String> = Vec::new();
         let mut attempts: Vec<ProviderAttempt> = Vec::new();
 
         // Conserve uniquement les fournisseurs disposant d'une clé API configurée.
-        let active_chain: Vec<ProviderId> = self
-            .provider_order
-            .sequence()
+        let active_chain: Vec<ProviderId> = order
             .into_iter()
             .filter(|id| match id {
                 ProviderId::Mistral => !self.fallback.mistral_api_key.trim().is_empty(),

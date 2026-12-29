@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.3.3",
+    version: "0.4.0",
     release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -326,6 +326,12 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       btn: document.getElementById("lexicon-trace-btn"),
       text: document.getElementById("lexicon-trace-text"),
       details: document.getElementById("lexicon-trace-details"),
+    },
+    forgotten: {
+      wrap: document.getElementById("forgotten-trace-wrap"),
+      btn: document.getElementById("forgotten-trace-btn"),
+      text: document.getElementById("forgotten-trace-text"),
+      details: document.getElementById("forgotten-trace-details"),
     },
   };
 
@@ -1058,6 +1064,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
 
   function openSettings(focusFieldId) {
     closeHelp();
+    closeForgotten();
     el.settingsSavedMsg.classList.add("hidden");
     el.settingsSavedMsg.classList.remove("is-error");
     el.cfgApiKey.value = "";
@@ -1084,6 +1091,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
 
   function openHelp() {
     closeSettings();
+    closeForgotten();
     el.helpBackdrop.classList.remove("hidden");
     el.helpBackdrop.setAttribute("aria-hidden", "false");
   }
@@ -1237,6 +1245,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       closeSettings();
       closeHelp();
       closeLexicon();
+      closeForgotten();
       return;
     }
     if (e.key === "F1") {
@@ -1304,7 +1313,12 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     listen("plume://provider-trace", (event) => {
       const payload = event.payload;
       if (payload && typeof payload === "object" && Array.isArray(payload.attempts)) {
-        const scope = payload.scope === "lexicon" ? "lexicon" : "main";
+        const scope =
+          payload.scope === "lexicon"
+            ? "lexicon"
+            : payload.scope === "forgotten"
+            ? "forgotten"
+            : "main";
         renderProviderTrace(scope, payload.attempts);
       }
     });
@@ -1567,6 +1581,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   function openLexicon(kind, forcedWord = "") {
     closeSettings();
     closeHelp();
+    closeForgotten();
     currentLexKind = kind;
     lexEl.backdrop.classList.remove("hidden");
     lexEl.backdrop.setAttribute("aria-hidden", "false");
@@ -1910,6 +1925,683 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     lexEl.guidePanel.classList.toggle("hidden");
     syncLexEmptyState();
   });
+
+  // =========================================================================
+  // « Mot oublié » : fiche éducative et ludique en 6 blocs (Gemini en priorité)
+  // =========================================================================
+  const FW_STORAGE_KEY = "plume-fw-progress";
+
+  // Banque de départ hors-ligne (utilisée en aperçu navigateur ou sans aucune clé API)
+  const FORGOTTEN_SEED_WORDS = [
+    {
+      word: "morigéner",
+      pronunciation: "[mɔ.ʁi.ʒe.ne]",
+      stress_tip: "mo-ri-gé-ner",
+      part_of_speech: "verbe transitif",
+      usage_badge: "Plutôt piquant",
+      instead_of: "Il m’a fait la leçon",
+      say_instead: "Il m’a morigéné",
+      short_definition: "Réprimander quelqu’un d’un ton sec, souvent moralisateur ou paternaliste.",
+      unique_nuance: "Plus agaçant que conseiller, moins violent que gronder : il souligne le ton donneur de leçons.",
+      contexts: {
+        work: "Pas besoin de morigéner toute l’équipe pour un retard de cinq minutes, cherchons plutôt la cause.",
+        friends: "Arrête de me morigéner comme un prof, je sais très bien que je me suis couché trop tard !",
+        oral: "Il a suffi que j’oublie un détail pour qu’elle se mette à me morigéner pendant dix minutes.",
+      },
+      etymology: "Emprunté au latin chrétien morigerari (« se montrer complaisant, discipliner ses mœurs »), formé sur mos, moris (« mœurs, coutume ») et gerere (« conduire »). En français, le sens a glissé vers l’action de reprendre quelqu’un sur sa conduite.",
+      golden_age: "XVIIe–XIXe siècle",
+      literary_quote: "Longtemps employé dans la littérature morale et les romans réalistes pour décrire les sermons domestiques ou les remontrances d’un supérieur pointilleux.",
+      quote_author: "",
+    },
+    {
+      word: "atermoiement",
+      pronunciation: "[a.tɛʁ.mwa.mɑ̃]",
+      stress_tip: "a-ter-moi-e-ment",
+      part_of_speech: "nom masculin",
+      usage_badge: "Nuancé & pro",
+      instead_of: "Il repousse sans arrêt la décision",
+      say_instead: "Il multiplie les atermoiements",
+      short_definition: "Hésitation prolongée qui fait remettre à plus tard une décision ou une action.",
+      unique_nuance: "Plus élégant et précis que procrastination : s’emploie surtout quand on négocie ou qu’on gagne du temps.",
+      contexts: {
+        work: "Après trois semaines d’atermoiements, il faut trancher l’architecture avant vendredi.",
+        friends: "Fini les atermoiements, on réserve les billets pour le week-end ce soir !",
+        oral: "Sentant ses atermoiements, j’ai compris qu’il ne voulait pas vraiment dire non franchement.",
+      },
+      etymology: "Dérivé du verbe atermoyer, issu de l’ancien français terme (« échéance, délai ») : littéralement « accorder un délai, repousser le terme ».",
+      golden_age: "XVIIe–XXe siècle",
+      literary_quote: "Souvent employé au pluriel (« sans plus d’atermoiements ») dans les comptes rendus diplomatiques, juridiques ou politiques.",
+      quote_author: "",
+    },
+    {
+      word: "persifler",
+      pronunciation: "[pɛʁ.si.fle]",
+      stress_tip: "per-si-fler",
+      part_of_speech: "verbe transitif / intransitif",
+      usage_badge: "Ironique",
+      instead_of: "Il s’est moqué gentiment mais méchamment",
+      say_instead: "Il a persiflé",
+      short_definition: "Railler quelqu’un avec une ironie fine, polie en apparence mais mordante sur le fond.",
+      unique_nuance: "Moins bruyant que ricaner, plus cruel que taquiner : la pique passe sous un ton sérieux.",
+      contexts: {
+        work: "Il a persiflé sur notre calendrier en réunion au lieu de proposer une alternative concrète.",
+        friends: "Tu vas arrêter de persifler dès que j’essaie de cuisiner un plat nouveau ?",
+        oral: "Sous ses compliments très polis, j’ai bien senti qu’il était en train de me persifler.",
+      },
+      etymology: "Verbe apparu au XVIIIe siècle (lié à siffler, avec un préfixe intensif per- : « siffler jusqu’au bout, railler de façon soutenue »), très prisé dans les salons des Lumières.",
+      golden_age: "XVIIIe siècle",
+      literary_quote: "Mot emblématique des salons parisiens du XVIIIe siècle, où l’art de la moquerie feutrée faisait partie de la conversation.",
+      quote_author: "",
+    },
+    {
+      word: "flagorneur",
+      pronunciation: "[fla.ɡɔʁ.nœʁ]",
+      stress_tip: "fla-gor-neur",
+      part_of_speech: "nom et adjectif",
+      usage_badge: "Plutôt piquant",
+      instead_of: "C’est un lèche-bottes",
+      say_instead: "C’est un flagorneur",
+      short_definition: "Personne qui flatte bassement et avec excès pour obtenir une faveur ou un avantage.",
+      unique_nuance: "Plus littéraire que fayot, plus accusateur que flatteur : pointe la servilité intéressée.",
+      contexts: {
+        work: "Les éloges excessifs de ce flagorneur ne remplacent pas un vrai bilan chiffré.",
+        friends: "Ne fais pas le flagorneur juste parce que tu veux que je te prête la voiture !",
+        oral: "Dès que le directeur entre dans la pièce, il prend sa petite voix de flagorneur.",
+      },
+      etymology: "Issu de flagorner (XVIIe siècle), d’origine probablement expressive ou dialectale (rapproché de l’ancien français flajoler, « jouer de la flûte, enjôler »).",
+      golden_age: "XVIIe–XIXe siècle",
+      literary_quote: "Surnom fréquent des courtisans zélés chez les moralistes classiques qui moquaient la flatterie intéressée.",
+      quote_author: "",
+    },
+    {
+      word: "billevesée",
+      pronunciation: "[bil.və.ze]",
+      stress_tip: "bille-ve-sée",
+      part_of_speech: "nom féminin",
+      usage_badge: "Malicieux",
+      instead_of: "Il raconte n’importe quoi",
+      say_instead: "Ce sont des billevesées",
+      short_definition: "Idée creuse, propos frivole ou absurde qui ne tient pas debout.",
+      unique_nuance: "Plus joueur et souriant que bêtise, plus raffiné que baliverne : désarme sans être vulgaire.",
+      contexts: {
+        work: "Les rumeurs de réorganisation totale sont des billevesées : concentrons-nous sur la livraison.",
+        friends: "Promis, je vais courir un marathon le mois prochain… — Oui, des billevesées !",
+        oral: "J’ai lu trois articles pleins de billevesées sur le sujet ce matin.",
+      },
+      etymology: "Composé en moyen français de bille (balle ronde) et veser (enfler, souffler) : littéralement une « outre gonflée d’air », donc des paroles vides.",
+      golden_age: "XVIe–XVIIe siècle",
+      literary_quote: "Popularisé au XVIe siècle dans la prose truculente de la Renaissance pour balayer les vains discours d’un revers de main.",
+      quote_author: "",
+    },
+    {
+      word: "velléitaire",
+      pronunciation: "[vɛ.le.i.tɛʁ]",
+      stress_tip: "vel-lé-i-taire",
+      part_of_speech: "adjectif et nom",
+      usage_badge: "Soutenu",
+      instead_of: "Il a plein d’envies mais n’agit jamais",
+      say_instead: "Il est velléitaire",
+      short_definition: "Qui reste au stade des bonnes intentions, sans volonté ferme pour passer à l’acte.",
+      unique_nuance: "Plus précis que paresseux : la personne souhaite sincèrement agir, mais renonce à l’effort.",
+      contexts: {
+        work: "Ce plan est trop velléitaire : sans jalons datés ni responsable nommé, rien ne bougera.",
+        friends: "J’avoue, je suis un peu velléitaire avec mon abonnement à la salle de sport.",
+        oral: "Entre nous, cette réforme ressemble surtout à un engagement velléitaire.",
+      },
+      etymology: "Dérivé de velléité, emprunté au latin tardif velleitas (formé sur velle, « vouloir ») : une volonté faible, restée à l’état d’ébauche.",
+      golden_age: "XIXe–XXe siècle",
+      literary_quote: "Très utilisé dans la critique psychologique et politique pour décrire les élans vite éteints.",
+      quote_author: "",
+    },
+  ];
+
+  const fwEl = {
+    railBtn: document.getElementById("rail-forgotten"),
+    backdrop: document.getElementById("forgotten-backdrop"),
+    closeBtn: document.getElementById("btn-close-forgotten"),
+    newBtn: document.getElementById("btn-fw-new"),
+    streakPill: document.getElementById("fw-streak-pill"),
+    adoptedPill: document.getElementById("fw-adopted-pill"),
+    body: document.getElementById("forgotten-body"),
+  };
+
+  let fwActiveCtx = "work";
+  let fwSelectedWhere = "Dans un message";
+  let fwCurrentData = null;
+  let fwOfflineNotice = "";
+
+  function todayIsoDate() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function yesterdayIsoDate() {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function loadFwProgress() {
+    try {
+      const raw = localStorage.getItem(FW_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          streak: Number(parsed.streak) || 0,
+          lastAdoptedDate: parsed.lastAdoptedDate || null,
+          adopted: Array.isArray(parsed.adopted) ? parsed.adopted : [],
+          seen: Array.isArray(parsed.seen) ? parsed.seen : [],
+          todayKey: parsed.todayKey || "",
+          todayWord: parsed.todayWord || null,
+          todayProvider: parsed.todayProvider || "",
+          todayAttempts: Array.isArray(parsed.todayAttempts) ? parsed.todayAttempts : [],
+        };
+      }
+    } catch {
+      /* ignore */
+    }
+    return {
+      streak: 0,
+      lastAdoptedDate: null,
+      adopted: [],
+      seen: [],
+      todayKey: "",
+      todayWord: null,
+      todayProvider: "",
+      todayAttempts: [],
+    };
+  }
+
+  function saveFwProgress(state) {
+    try {
+      localStorage.setItem(FW_STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function currentDisplayStreak(state) {
+    if (!state.lastAdoptedDate || state.streak <= 0) return 0;
+    const today = todayIsoDate();
+    const yest = yesterdayIsoDate();
+    if (state.lastAdoptedDate === today || state.lastAdoptedDate === yest) {
+      return state.streak;
+    }
+    return 0;
+  }
+
+  function updateFwHeaderStats(state) {
+    if (fwEl.streakPill) {
+      const s = currentDisplayStreak(state);
+      fwEl.streakPill.textContent = `🔥 ${s} j`;
+      fwEl.streakPill.title =
+        s > 0 ? `Série active : ${s} jour${s > 1 ? "s" : ""} consécutif${s > 1 ? "s" : ""}` : "Adoptez le mot du jour pour démarrer votre série";
+    }
+    if (fwEl.adoptedPill) {
+      const total = state.adopted.length;
+      fwEl.adoptedPill.textContent = `★ ${total}`;
+      fwEl.adoptedPill.title = `${total} mot${total > 1 ? "s" : ""} adopté${total > 1 ? "s" : ""} dans votre carnet`;
+    }
+  }
+
+  function buildDictionarySourcesForWord(word) {
+    const enc = encodeURIComponent(String(word || "").trim().toLowerCase());
+    return [
+      { name: "Larousse", note: "Dictionnaire de français", url: `https://www.larousse.fr/dictionnaires/francais/${enc}` },
+      { name: "Le Robert", note: "Dico en ligne", url: `https://dictionnaire.lerobert.com/definition/${enc}` },
+      { name: "CNRTL / TLFi", note: "Trésor de la langue française", url: `https://www.cnrtl.fr/definition/${enc}` },
+      { name: "Wiktionnaire", note: "Collaboratif francophone", url: `https://fr.wiktionary.org/wiki/${enc}` },
+      { name: "Académie française", note: "9e édition", url: `https://www.dictionnaire-academie.fr/article/${enc}` },
+    ];
+  }
+
+  function speakFrenchWord(word, btn) {
+    if (!word) return;
+    if (!("speechSynthesis" in window)) {
+      showToast("Prononciation audio non prise en charge sur ce système");
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(word);
+      utter.lang = "fr-FR";
+      utter.rate = 0.92;
+      const voices = window.speechSynthesis.getVoices() || [];
+      const frVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("fr"));
+      if (frVoice) utter.voice = frVoice;
+      if (btn) btn.classList.add("is-speaking");
+      const stopPulse = () => {
+        if (btn) btn.classList.remove("is-speaking");
+      };
+      utter.onend = stopPulse;
+      utter.onerror = stopPulse;
+      window.speechSynthesis.speak(utter);
+    } catch {
+      if (btn) btn.classList.remove("is-speaking");
+      showToast("Lecture audio impossible");
+    }
+  }
+
+  function pickOfflineSeedWord(state, forceNew) {
+    const seenLower = new Set((state.seen || []).map((w) => String(w).toLowerCase()));
+    if (!forceNew && state.todayKey === todayIsoDate() && state.todayWord) {
+      return state.todayWord;
+    }
+    const candidates = FORGOTTEN_SEED_WORDS.filter((w) => !seenLower.has(w.word.toLowerCase()));
+    const pool = candidates.length > 0 ? candidates : FORGOTTEN_SEED_WORDS;
+    const currentLower = fwCurrentData ? String(fwCurrentData.word || "").toLowerCase() : "";
+    const filtered = pool.length > 1 ? pool.filter((w) => w.word.toLowerCase() !== currentLower) : pool;
+    const picked = filtered[Math.floor(Math.random() * filtered.length)];
+    return {
+      ...picked,
+      sources: buildDictionarySourcesForWord(picked.word),
+    };
+  }
+
+  function renderForgottenWord(data, providerLabel = "", attempts = []) {
+    fwCurrentData = data;
+    const state = loadFwProgress();
+    updateFwHeaderStats(state);
+    renderProviderTrace("forgotten", attempts, providerLabel);
+
+    const wordKey = String(data.word || "").trim().toLowerCase();
+    const adoptedEntry = state.adopted.find((a) => String(a.word || "").toLowerCase() === wordKey);
+    if (adoptedEntry && adoptedEntry.where) {
+      fwSelectedWhere = adoptedEntry.where;
+    }
+
+    const ctx = data.contexts || { work: "", friends: "", oral: "" };
+    const activeSentence = ctx[fwActiveCtx] || ctx.work || ctx.friends || ctx.oral || "";
+    const sources = Array.isArray(data.sources) && data.sources.length
+      ? data.sources
+      : buildDictionarySourcesForWord(data.word);
+
+    const metaParts = [];
+    if (data.part_of_speech) metaParts.push(`<span class="fw-pos">${escLex(data.part_of_speech)}</span>`);
+    if (data.stress_tip) metaParts.push(`<span class="fw-phonetic">${escLex(data.stress_tip)}</span>`);
+    if (data.pronunciation) metaParts.push(`<span class="fw-phonetic">${escLex(data.pronunciation)}</span>`);
+
+    const recentAdopted = state.adopted.slice(-6).reverse();
+    const isDone = Boolean(adoptedEntry);
+    const savedSentence = adoptedEntry ? adoptedEntry.sentence || "" : "";
+
+    fwEl.body.innerHTML = `
+      ${fwOfflineNotice ? `<div class="fw-offline-note">${escapeHtml(fwOfflineNotice)}</div>` : ""}
+
+      <!-- 1. L'accroche -->
+      <section class="fw-hero" aria-label="Le mot">
+        <div class="fw-hero-top">
+          <h3 class="fw-word">${escLex(data.word)}</h3>
+          <button id="fw-audio-btn" type="button" class="fw-audio-btn" title="Écouter la prononciation française" aria-label="Écouter la prononciation de ${escLex(data.word)}">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+            </svg>
+          </button>
+        </div>
+        <div class="fw-meta-row">
+          ${metaParts.join('<span aria-hidden="true">·</span>')}
+          ${data.usage_badge ? `<span class="fw-usage-badge">${escLex(data.usage_badge)}</span>` : ""}
+        </div>
+      </section>
+
+      <!-- 2. Le raccourci « Au lieu de dire… » -->
+      <section class="fw-swap-card" aria-label="Raccourci d’usage">
+        <div class="fw-swap-row is-avoid">
+          <span class="fw-swap-label">❌ Au lieu de dire :</span>
+          <span class="fw-swap-phrase">«\u00A0${escLex(data.instead_of)}\u00A0»</span>
+        </div>
+        <div class="fw-swap-row is-say">
+          <span class="fw-swap-label">✅ Dites :</span>
+          <span class="fw-swap-phrase">${escLex(data.say_instead)}</span>
+        </div>
+      </section>
+
+      <!-- 3. La nuance en une phrase -->
+      <section class="fw-nuance-card" aria-label="Nuance">
+        <p class="fw-def">${escLex(data.short_definition)}</p>
+        ${
+          data.unique_nuance
+            ? `<div class="fw-unique-box">
+                <strong>Ce qui le rend unique</strong>
+                <span>${escLex(data.unique_nuance)}</span>
+              </div>`
+            : ""
+        }
+      </section>
+
+      <!-- 4. Trois contextes prêts à l'emploi -->
+      <section class="fw-contexts" aria-label="Exemples prêts à l’emploi">
+        <span class="fw-section-label">Trois contextes prêts à l’emploi</span>
+        <div class="fw-ctx-tabs" role="tablist">
+          <button type="button" class="fw-ctx-tab ${fwActiveCtx === "work" ? "active" : ""}" data-fw-ctx="work" role="tab" aria-selected="${fwActiveCtx === "work"}">Au travail</button>
+          <button type="button" class="fw-ctx-tab ${fwActiveCtx === "friends" ? "active" : ""}" data-fw-ctx="friends" role="tab" aria-selected="${fwActiveCtx === "friends"}">Entre amis / Famille</button>
+          <button type="button" class="fw-ctx-tab ${fwActiveCtx === "oral" ? "active" : ""}" data-fw-ctx="oral" role="tab" aria-selected="${fwActiveCtx === "oral"}">À l’oral / En pensée</button>
+        </div>
+        <div class="fw-ctx-card">
+          <p id="fw-ctx-text" class="fw-ctx-text">«\u00A0${escLex(activeSentence)}\u00A0»</p>
+          <button id="fw-copy-ctx" type="button" class="fw-copy-btn" title="Copier cette phrase">
+            <span>Copier</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 5. Le défi du jour -->
+      <section id="fw-challenge-box" class="fw-challenge ${isDone ? "is-done" : ""}" aria-label="Défi du jour">
+        <div class="fw-challenge-head">
+          <p class="fw-challenge-prompt">🎯 Défi du jour : où allez-vous le placer ?</p>
+        </div>
+        <div class="fw-where-chips">
+          ${["Dans un message", "À l’oral", "Dans ma tête"]
+            .map(
+              (choice) =>
+                `<button type="button" class="fw-where-chip ${fwSelectedWhere === choice ? "active" : ""}" data-fw-where="${escapeHtml(choice)}">${escapeHtml(choice)}</button>`
+            )
+            .join("")}
+        </div>
+        <div class="fw-challenge-action-row">
+          <input
+            id="fw-my-sentence"
+            type="text"
+            class="fw-my-sentence"
+            placeholder="Ma phrase du jour (facultatif)…"
+            value="${escapeHtml(savedSentence)}"
+          />
+          <button id="btn-fw-done" type="button" class="fw-done-btn">${isDone ? "✓ Adopté !" : "C’est fait !"}</button>
+        </div>
+        <p id="fw-feedback" class="fw-feedback ${isDone ? "" : "hidden"}">
+          ${isDone ? `Bravo ! «\u00A0${escLex(data.word)}\u00A0» est dans votre carnet (${escapeHtml(adoptedEntry.where)}).` : ""}
+        </p>
+        ${
+          recentAdopted.length > 0
+            ? `<div class="fw-notebook">
+                <span>Mon carnet (${state.adopted.length}) :</span>
+                ${recentAdopted.map((a) => `<span class="fw-notebook-chip">${escLex(a.word)}</span>`).join("")}
+              </div>`
+            : ""
+        }
+      </section>
+
+      <!-- 6. Volet dépliable « Pour les curieux » -->
+      <details class="fw-curious">
+        <summary>Pour les curieux — Étymologie, époque &amp; sources</summary>
+        <div class="fw-curious-body">
+          ${
+            data.golden_age
+              ? `<div><span class="meta-pill">Âge d’or : ${escLex(data.golden_age)}</span></div>`
+              : ""
+          }
+          ${data.etymology ? `<p><strong>Origine :</strong> ${escLex(data.etymology)}</p>` : ""}
+          ${
+            data.literary_quote
+              ? `<blockquote class="fw-quote">
+                  ${escLex(data.literary_quote)}
+                  ${data.quote_author ? `<cite>— ${escLex(data.quote_author)}</cite>` : ""}
+                </blockquote>`
+              : ""
+          }
+          <div class="dict-sources-links">
+            ${sources
+              .map(
+                (src) =>
+                  `<a href="${escapeHtml(src.url)}" class="dict-source-link" data-fw-url="${escapeHtml(src.url)}" title="${escLex(src.note || src.name)}">
+                    <span>${escLex(src.name)}</span>
+                    <span aria-hidden="true">↗</span>
+                  </a>`
+              )
+              .join("")}
+          </div>
+        </div>
+      </details>
+    `;
+
+    // Audio
+    const audioBtn = document.getElementById("fw-audio-btn");
+    if (audioBtn) {
+      audioBtn.addEventListener("click", () => speakFrenchWord(data.word, audioBtn));
+    }
+
+    // Context tabs
+    fwEl.body.querySelectorAll("[data-fw-ctx]").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        fwActiveCtx = tab.dataset.fwCtx;
+        fwEl.body.querySelectorAll("[data-fw-ctx]").forEach((t) => {
+          const active = t.dataset.fwCtx === fwActiveCtx;
+          t.classList.toggle("active", active);
+          t.setAttribute("aria-selected", String(active));
+        });
+        const textEl = document.getElementById("fw-ctx-text");
+        const nextText = ctx[fwActiveCtx] || "";
+        if (textEl) textEl.textContent = `«\u00A0${decodeHtmlEntities(nextText)}\u00A0»`;
+      });
+    });
+
+    // Copy context sentence
+    const copyBtn = document.getElementById("fw-copy-ctx");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", async () => {
+        const rawSentence = decodeHtmlEntities(ctx[fwActiveCtx] || "");
+        await copyText(rawSentence);
+        copyBtn.classList.add("is-copied");
+        copyBtn.querySelector("span").textContent = "✓ Copié";
+        setTimeout(() => {
+          copyBtn.classList.remove("is-copied");
+          const s = copyBtn.querySelector("span");
+          if (s) s.textContent = "Copier";
+        }, 1600);
+      });
+    }
+
+    // Challenge where chips
+    fwEl.body.querySelectorAll("[data-fw-where]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        fwSelectedWhere = chip.dataset.fwWhere;
+        fwEl.body.querySelectorAll("[data-fw-where]").forEach((c) => {
+          c.classList.toggle("active", c.dataset.fwWhere === fwSelectedWhere);
+        });
+      });
+    });
+
+    // Challenge done button
+    const doneBtn = document.getElementById("btn-fw-done");
+    if (doneBtn) {
+      doneBtn.addEventListener("click", () => {
+        const sentenceInput = document.getElementById("fw-my-sentence");
+        const mySentence = sentenceInput ? sentenceInput.value.trim() : "";
+        const st = loadFwProgress();
+        const today = todayIsoDate();
+        const yest = yesterdayIsoDate();
+        const existingIdx = st.adopted.findIndex(
+          (a) => String(a.word || "").toLowerCase() === wordKey
+        );
+        if (existingIdx >= 0) {
+          st.adopted[existingIdx].where = fwSelectedWhere;
+          st.adopted[existingIdx].sentence = mySentence;
+        } else {
+          st.adopted.push({
+            word: data.word,
+            date: today,
+            where: fwSelectedWhere,
+            sentence: mySentence,
+          });
+          if (st.lastAdoptedDate === today) {
+            // Série déjà validée aujourd'hui
+          } else if (st.lastAdoptedDate === yest) {
+            st.streak = (st.streak || 0) + 1;
+          } else {
+            st.streak = 1;
+          }
+          st.lastAdoptedDate = today;
+        }
+        saveFwProgress(st);
+        updateFwHeaderStats(st);
+        showToast(`Bravo ! « ${data.word} » rejoint votre carnet · Série : ${currentDisplayStreak(st)} j`);
+        renderForgottenWord(data, providerLabel, attempts);
+      });
+    }
+
+    // External dictionary links
+    fwEl.body.querySelectorAll("[data-fw-url]").forEach((link) => {
+      link.addEventListener("click", async (e) => {
+        e.preventDefault();
+        const url = link.dataset.fwUrl;
+        if (!url || !url.startsWith("https://")) return;
+        if (isTauri) {
+          try {
+            await invoke("open_external_url", { url });
+          } catch (err) {
+            showError(String(err));
+          }
+        } else {
+          window.open(url, "_blank", "noopener");
+        }
+      });
+    });
+  }
+
+  function initialForgottenTryingEntry() {
+    return {
+      provider: "Gemini",
+      model: activeModel || "gemini-3.5-flash-lite",
+      tier: "principal",
+      attempt: 1,
+      status: "trying",
+      code: null,
+      elapsed_ms: 0,
+      detail: "",
+    };
+  }
+
+  async function loadForgottenWord(forceNew = false) {
+    const state = loadFwProgress();
+    const today = todayIsoDate();
+    fwOfflineNotice = "";
+
+    // Réutilise le mot du jour déjà chargé sauf si l'utilisateur demande « Autre mot »
+    if (!forceNew && state.todayKey === today && state.todayWord && state.todayWord.word) {
+      renderForgottenWord(state.todayWord, state.todayProvider || "", state.todayAttempts || []);
+      return;
+    }
+
+    if (fwEl.newBtn) fwEl.newBtn.disabled = true;
+    fwEl.body.innerHTML = `
+      <div class="fw-loading">
+        <div class="fw-loading-spinner" aria-hidden="true"></div>
+        <span>À la recherche d’une pépite oubliée…</span>
+      </div>
+    `;
+    renderProviderTrace("forgotten", [initialForgottenTryingEntry()]);
+
+    const excludeWords = Array.from(
+      new Set([
+        ...(state.seen || []),
+        ...state.adopted.map((a) => a.word),
+      ])
+    ).slice(-40);
+
+    try {
+      let resp;
+      const request = { exclude_words: excludeWords, model: activeModel };
+      if (isTauri) {
+        resp = await invoke("generate_forgotten_word", { request });
+      } else {
+        const bridgeResp = await fetch("http://127.0.0.1:47831/api/forgotten-word", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(request),
+        });
+        if (!bridgeResp.ok) {
+          throw new Error("bridge_unavailable");
+        }
+        resp = await bridgeResp.json();
+      }
+      if (!resp || !resp.data || !resp.data.word) {
+        throw new Error("Réponse vide");
+      }
+      const nextState = loadFwProgress();
+      nextState.todayKey = today;
+      nextState.todayWord = resp.data;
+      nextState.todayProvider = resp.provider || "";
+      nextState.todayAttempts = Array.isArray(resp.attempts) ? resp.attempts : [];
+      if (!nextState.seen.some((w) => w.toLowerCase() === resp.data.word.toLowerCase())) {
+        nextState.seen.push(resp.data.word);
+      }
+      saveFwProgress(nextState);
+      fwActiveCtx = "work";
+      renderForgottenWord(resp.data, resp.provider || "", resp.attempts || []);
+    } catch (err) {
+      const picked = pickOfflineSeedWord(state, forceNew);
+      const nextState = loadFwProgress();
+      nextState.todayKey = today;
+      nextState.todayWord = picked;
+      nextState.todayProvider = "local:banque-depart";
+      nextState.todayAttempts = [
+        {
+          provider: "Local",
+          model: "sélection intégrée",
+          tier: "local",
+          attempt: 1,
+          status: "ok",
+          code: null,
+          elapsed_ms: 0,
+          detail: "OK (hors-ligne)",
+        },
+      ];
+      if (!nextState.seen.some((w) => w.toLowerCase() === picked.word.toLowerCase())) {
+        nextState.seen.push(picked.word);
+      }
+      saveFwProgress(nextState);
+      fwActiveCtx = "work";
+      const errMsg = err && err.message ? err.message : String(err);
+      fwOfflineNotice =
+        !isTauri || errMsg.includes("Aucune clé API")
+          ? "Mode découverte intégré : ajoutez une clé Gemini dans Réglages pour générer des mots oubliés à l’infini (sans consommer vos jetons Mistral)."
+          : `Génération IA indisponible (${errMsg}) — fiche issue de la sélection intégrée.`;
+      renderForgottenWord(picked, "local:sélection intégrée", nextState.todayAttempts);
+    } finally {
+      if (fwEl.newBtn) fwEl.newBtn.disabled = false;
+    }
+  }
+
+  function openForgotten() {
+    closeSettings();
+    closeHelp();
+    closeLexicon();
+    fwEl.backdrop.classList.remove("hidden");
+    fwEl.backdrop.setAttribute("aria-hidden", "false");
+    if (fwEl.railBtn) fwEl.railBtn.classList.add("active");
+    loadForgottenWord(false);
+  }
+
+  function closeForgotten() {
+    if (!fwEl.backdrop) return;
+    if ("speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        /* ignore */
+      }
+    }
+    fwEl.backdrop.classList.add("hidden");
+    fwEl.backdrop.setAttribute("aria-hidden", "true");
+    if (fwEl.railBtn) fwEl.railBtn.classList.remove("active");
+  }
+
+  if (fwEl.railBtn) fwEl.railBtn.addEventListener("click", openForgotten);
+  if (fwEl.closeBtn) fwEl.closeBtn.addEventListener("click", closeForgotten);
+  if (fwEl.newBtn) fwEl.newBtn.addEventListener("click", () => loadForgottenWord(true));
+  if (fwEl.backdrop) {
+    fwEl.backdrop.addEventListener("click", (e) => {
+      if (e.target === fwEl.backdrop) closeForgotten();
+    });
+  }
 
   // Init thème & réglages
   const savedTheme = localStorage.getItem("plume-theme");

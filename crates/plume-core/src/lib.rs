@@ -19,11 +19,13 @@ pub use fallback::{
     normalize_schema_types, short_fallback_reason, FallbackCallError, FallbackConfig,
     FallbackProvider, DEFAULT_GROQ_MODEL, DEFAULT_MISTRAL_MODEL,
 };
-pub use gemini::GeminiClient;
+pub use gemini::{GeminiClient, FORGOTTEN_WORD_ORDER};
 pub use lexicon::{
-    build_lexicon_instruction, build_lexicon_schema, decode_html_entities,
-    default_dictionary_sources, sanitize_lexicon_response, ConjugationData, ConjugationMood,
+    build_forgotten_word_instruction, build_forgotten_word_schema, build_lexicon_instruction,
+    build_lexicon_schema, decode_html_entities, default_dictionary_sources,
+    sanitize_forgotten_word_response, sanitize_lexicon_response, ConjugationData, ConjugationMood,
     ConjugationTense, DictionaryData, DictionarySense, DictionarySource, EtymologyData,
+    ForgottenWordContexts, ForgottenWordData, ForgottenWordRequest, ForgottenWordResponse,
     LexicalEntry, LexiconKind, LexiconRequest, LexiconResponse,
 };
 pub use markup::{detect_markup, resolve_markup, verify_markup_integrity};
@@ -389,5 +391,58 @@ mod tests {
         );
         let cfg: PlumeConfig = serde_json::from_str("{}").unwrap();
         assert_eq!(cfg.provider_order, ProviderOrder::MistralGeminiGroq);
+    }
+
+    #[test]
+    fn forgotten_word_prompt_schema_sanitize_and_order() {
+        assert_eq!(
+            FORGOTTEN_WORD_ORDER,
+            [ProviderId::Gemini, ProviderId::Groq, ProviderId::Mistral]
+        );
+        let instr = build_forgotten_word_instruction();
+        assert!(instr.contains("word"));
+        assert!(instr.contains("instead_of"));
+        assert!(instr.contains("unique_nuance"));
+        assert!(instr.contains("golden_age"));
+        assert!(instr.contains("UTF-8"));
+
+        let schema = build_forgotten_word_schema();
+        assert_eq!(schema["type"], "OBJECT");
+        assert!(schema["properties"]["contexts"]["properties"]["work"].is_object());
+        assert!(schema["properties"]["contexts"]["properties"]["friends"].is_object());
+        assert!(schema["properties"]["contexts"]["properties"]["oral"].is_object());
+
+        let mut resp = ForgottenWordResponse {
+            data: ForgottenWordData {
+                word: "morig&eacute;ner".to_string(),
+                pronunciation: "[mɔ.ʁi.ʒe.ne]".to_string(),
+                stress_tip: "mo-ri-g&eacute;-ner".to_string(),
+                part_of_speech: "verbe transitif".to_string(),
+                usage_badge: "Plut&ocirc;t piquant".to_string(),
+                instead_of: "Il m&rsquo;a fait la le&ccedil;on".to_string(),
+                say_instead: "Il m&rsquo;a morig&eacute;n&eacute;".to_string(),
+                short_definition: "R&eacute;primander sur un ton moralisateur.".to_string(),
+                unique_nuance: "Plus aga&ccedil;ant que conseiller.".to_string(),
+                contexts: ForgottenWordContexts {
+                    work: "R&eacute;union tendue.".to_string(),
+                    friends: "SMS d&eacute;contract&eacute;.".to_string(),
+                    oral: "En pens&eacute;e.".to_string(),
+                },
+                etymology: "Du latin m&omacr;s.".to_string(),
+                golden_age: "XVIIe si&egrave;cle".to_string(),
+                literary_quote: String::new(),
+                quote_author: String::new(),
+                sources: vec![],
+            },
+            provider: "gemini:gemini-3.5-flash-lite".to_string(),
+            attempts: vec![],
+        };
+        sanitize_forgotten_word_response(&mut resp);
+        assert_eq!(resp.data.word, "morigéner");
+        assert_eq!(resp.data.usage_badge, "Plutôt piquant");
+        assert_eq!(resp.data.instead_of, "Il m’a fait la leçon");
+        assert_eq!(resp.data.say_instead, "Il m’a morigéné");
+        assert_eq!(resp.data.unique_nuance, "Plus agaçant que conseiller.");
+        assert_eq!(resp.data.golden_age, "XVIIe siècle");
     }
 }

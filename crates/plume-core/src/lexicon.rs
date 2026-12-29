@@ -165,6 +165,72 @@ pub struct LexiconResponse {
     pub attempts: Vec<crate::types::ProviderAttempt>,
 }
 
+/// Requête de découverte d'un mot oublié de la langue française.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ForgottenWordRequest {
+    /// Mots déjà découverts ou adoptés à éviter pour renouveler les propositions.
+    #[serde(default)]
+    pub exclude_words: Vec<String>,
+    /// Modèle Gemini souhaité (surcharge optionnelle de la config).
+    #[serde(default)]
+    pub model: Option<String>,
+}
+
+/// Trois exemples prêts à l'emploi adaptés à des sphères du quotidien.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct ForgottenWordContexts {
+    #[serde(default)]
+    pub work: String,
+    #[serde(default)]
+    pub friends: String,
+    #[serde(default)]
+    pub oral: String,
+}
+
+/// Fiche quotidienne structurée en 6 blocs pour s'approprier un mot oublié.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ForgottenWordData {
+    #[serde(default)]
+    pub word: String,
+    #[serde(default)]
+    pub pronunciation: String,
+    #[serde(default)]
+    pub stress_tip: String,
+    #[serde(default)]
+    pub part_of_speech: String,
+    #[serde(default)]
+    pub usage_badge: String,
+    #[serde(default)]
+    pub instead_of: String,
+    #[serde(default)]
+    pub say_instead: String,
+    #[serde(default)]
+    pub short_definition: String,
+    #[serde(default)]
+    pub unique_nuance: String,
+    #[serde(default)]
+    pub contexts: ForgottenWordContexts,
+    #[serde(default)]
+    pub etymology: String,
+    #[serde(default)]
+    pub golden_age: String,
+    #[serde(default)]
+    pub literary_quote: String,
+    #[serde(default)]
+    pub quote_author: String,
+    #[serde(default)]
+    pub sources: Vec<DictionarySource>,
+}
+
+/// Réponse structurée retournée par Plume pour un mot oublié.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ForgottenWordResponse {
+    pub data: ForgottenWordData,
+    pub provider: String,
+    #[serde(default)]
+    pub attempts: Vec<crate::types::ProviderAttempt>,
+}
+
 fn encode_url_component(input: &str) -> String {
     let mut out = String::with_capacity(input.len() * 2);
     for b in input.trim().bytes() {
@@ -511,4 +577,104 @@ pub fn build_lexicon_schema(kind: LexiconKind) -> Value {
             "required": ["summary", "etymology"]
         }),
     }
+}
+
+/// Nettoie tous les champs texte d'une fiche de mot oublié contre d'éventuelles entités HTML.
+pub fn sanitize_forgotten_word_response(resp: &mut ForgottenWordResponse) {
+    let d = &mut resp.data;
+    d.word = decode_html_entities(&d.word);
+    d.pronunciation = decode_html_entities(&d.pronunciation);
+    d.stress_tip = decode_html_entities(&d.stress_tip);
+    d.part_of_speech = decode_html_entities(&d.part_of_speech);
+    d.usage_badge = decode_html_entities(&d.usage_badge);
+    d.instead_of = decode_html_entities(&d.instead_of);
+    d.say_instead = decode_html_entities(&d.say_instead);
+    d.short_definition = decode_html_entities(&d.short_definition);
+    d.unique_nuance = decode_html_entities(&d.unique_nuance);
+    d.contexts.work = decode_html_entities(&d.contexts.work);
+    d.contexts.friends = decode_html_entities(&d.contexts.friends);
+    d.contexts.oral = decode_html_entities(&d.contexts.oral);
+    d.etymology = decode_html_entities(&d.etymology);
+    d.golden_age = decode_html_entities(&d.golden_age);
+    d.literary_quote = decode_html_entities(&d.literary_quote);
+    d.quote_author = decode_html_entities(&d.quote_author);
+}
+
+/// Construit les instructions système pour générer une fiche éducative et ludique de « mot oublié ».
+pub fn build_forgotten_word_instruction() -> String {
+    "Tu es Plume, un passeur de langue française passionné, érudit et accessible. \
+Ta mission : faire redécouvrir un VRAI mot oublié, ancien ou tombé en désuétude de la langue française \
+qui apporte une nuance précise et utile dans la vie quotidienne (pas un mot inventé, pas un anglicisme, \
+et pas un mot banal du quotidien).\n\n\
+Réponds strictement en JSON valide conforme au schéma fourni, sans texte ni bloc Markdown autour. \
+Utilise exclusivement de vrais caractères UTF-8 accentués (é, è, ê, ë, à, â, ç, î, ï, ô, ù, û, ü, œ, ’) : \
+n'utilise JAMAIS d'entités HTML comme &eacute; ou &#233;.\n\n\
+Respecte la structure en 6 blocs pour une lecture en 15 secondes :\n\
+1. `word` : le mot à la forme canonique (infinitif pour un verbe, masculin singulier pour un nom/adjectif).\n\
+   `pronunciation` : transcription phonétique API entre crochets (ex. \"[mɔ.ʁi.ʒe.ne]\").\n\
+   `stress_tip` : découpage syllabique ou aide de prononciation simple si utile (ex. \"mo-ri-gé-ner\"), sinon chaîne vide.\n\
+   `part_of_speech` : catégorie grammaticale concise (ex. \"verbe transitif\", \"adjectif\", \"nom masculin\").\n\
+   `usage_badge` : un repère immédiat de ton en 1 à 3 mots (ex. \"Plutôt piquant\", \"Soutenu\", \"Ironique\", \"Poétique\", \"Malicieux\", \"Nuancé\").\n\
+2. `instead_of` : une tournure courante banale entre guillemets français ou simple (ex. \"Il m’a fait la leçon\").\n\
+   `say_instead` : la phrase équivalente élégante employant le mot (ex. \"Il m’a morigéné\").\n\
+3. `short_definition` : définition limpide en 1 ou 2 lignes maximum (pas de jargon académique).\n\
+   `unique_nuance` : une comparaison percutante avec un synonyme proche (ex. \"Plus agaçant que conseiller, moins violent que gronder.\").\n\
+4. `contexts` : 3 phrases courtes, naturelles et prêtes à l'emploi :\n\
+   - `work` : au travail (mail ou réunion)\n\
+   - `friends` : entre amis / famille (SMS naturel)\n\
+   - `oral` : à l'oral ou en pensée (situation quotidienne)\n\
+5. `etymology` : origine réelle et évolution du sens en 2 à 3 phrases claires (sans jamais inventer).\n\
+   `golden_age` : époque où le mot était courant ou brillant (ex. \"XVIIe–XVIIIe siècle\").\n\
+   `literary_quote` : une courte anecdote historique vérifiée OU une citation littéraire exacte et célèbre si tu en es certain à 100 % (ne fabrique JAMAIS de fausse citation).\n\
+   `quote_author` : auteur et œuvre si `literary_quote` est une vraie citation, sinon chaîne vide.\n\n\
+Privilégie des mots savoureux, expressifs et réellement réutilisables (verbes, adjectifs, noms de caractère, \
+d'attitude, d'émotion ou de rhétorique). Évite impérativement tout mot listé dans les exclusions."
+        .to_string()
+}
+
+/// Construit le schéma JSON garantissant une fiche de mot oublié complète.
+pub fn build_forgotten_word_schema() -> Value {
+    json!({
+        "type": "OBJECT",
+        "properties": {
+            "word": { "type": "STRING" },
+            "pronunciation": { "type": "STRING" },
+            "stress_tip": { "type": "STRING" },
+            "part_of_speech": { "type": "STRING" },
+            "usage_badge": { "type": "STRING" },
+            "instead_of": { "type": "STRING" },
+            "say_instead": { "type": "STRING" },
+            "short_definition": { "type": "STRING" },
+            "unique_nuance": { "type": "STRING" },
+            "contexts": {
+                "type": "OBJECT",
+                "properties": {
+                    "work": { "type": "STRING" },
+                    "friends": { "type": "STRING" },
+                    "oral": { "type": "STRING" }
+                },
+                "required": ["work", "friends", "oral"]
+            },
+            "etymology": { "type": "STRING" },
+            "golden_age": { "type": "STRING" },
+            "literary_quote": { "type": "STRING" },
+            "quote_author": { "type": "STRING" }
+        },
+        "required": [
+            "word",
+            "pronunciation",
+            "stress_tip",
+            "part_of_speech",
+            "usage_badge",
+            "instead_of",
+            "say_instead",
+            "short_definition",
+            "unique_nuance",
+            "contexts",
+            "etymology",
+            "golden_age",
+            "literary_quote",
+            "quote_author"
+        ]
+    })
 }

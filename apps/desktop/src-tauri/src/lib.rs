@@ -8,8 +8,9 @@ use std::sync::{Arc, RwLock};
 
 use plume_core::{
     app_info, check_for_updates, load_config, process_local_typography, save_config, serve_bridge,
-    AppInfo, FallbackConfig, GeminiClient, LexiconRequest, LexiconResponse, MarkupFormat,
-    PlumeConfig, ProcessRequest, ProcessResponse, ProviderOrder, ThinkingLevel, UpdateInfo,
+    AppInfo, FallbackConfig, ForgottenWordRequest, ForgottenWordResponse, GeminiClient,
+    LexiconRequest, LexiconResponse, MarkupFormat, PlumeConfig, ProcessRequest, ProcessResponse,
+    ProviderOrder, ThinkingLevel, UpdateInfo,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -340,6 +341,29 @@ async fn lookup_lexicon(
 }
 
 #[tauri::command]
+async fn generate_forgotten_word(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: ForgottenWordRequest,
+) -> Result<ForgottenWordResponse, String> {
+    let cfg = state.config.read().expect("config lock").clone();
+    let client = build_client(&cfg);
+    let app_handle = app.clone();
+    client
+        .generate_forgotten_word_with_trace(&request, move |attempts| {
+            let _ = app_handle.emit(
+                "plume://provider-trace",
+                serde_json::json!({
+                    "scope": "forgotten",
+                    "attempts": attempts,
+                }),
+            );
+        })
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn check_local_typography(text: String, markup: MarkupFormat) -> ProcessResponse {
     process_local_typography(&text, markup)
 }
@@ -509,6 +533,7 @@ pub fn run() {
             take_pending_service,
             process_text,
             lookup_lexicon,
+            generate_forgotten_word,
             check_local_typography,
             check_update,
             download_update_and_quit,

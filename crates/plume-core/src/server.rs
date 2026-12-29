@@ -35,6 +35,7 @@ pub fn build_router(state: BridgeState) -> Router {
         .route("/api/process", post(process_handler))
         .route("/api/typography", post(typography_handler))
         .route("/api/lexicon", post(lexicon_handler))
+        .route("/api/forgotten-word", post(forgotten_word_handler))
         .layer(cors)
         .with_state(state)
 }
@@ -98,6 +99,26 @@ async fn lexicon_handler(
         };
         (code, Json(json!({ "error": err.to_string() })))
     })
+}
+
+async fn forgotten_word_handler(
+    State(state): State<BridgeState>,
+    Json(req): Json<crate::lexicon::ForgottenWordRequest>,
+) -> Result<Json<crate::lexicon::ForgottenWordResponse>, (StatusCode, Json<Value>)> {
+    let cfg = state.config.read().expect("config lock").clone();
+    let client = build_client(&cfg);
+    client
+        .generate_forgotten_word(&req)
+        .await
+        .map(Json)
+        .map_err(|err| {
+            let code = match err {
+                crate::PlumeError::EmptyInput => StatusCode::BAD_REQUEST,
+                crate::PlumeError::MissingApiKey => StatusCode::PRECONDITION_FAILED,
+                _ => StatusCode::BAD_GATEWAY,
+            };
+            (code, Json(json!({ "error": err.to_string() })))
+        })
 }
 
 async fn typography_handler(
