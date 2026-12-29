@@ -219,6 +219,11 @@
           <label for="cfg-api-key">Clé API Gemini</label>
           <input id="cfg-api-key" type="password" placeholder="AIza…" autocomplete="off" />
           <small id="cfg-key-status" class="field-hint">Stockée localement dans votre dossier de configuration (0600).</small>
+          <small class="field-hint">
+            Pas encore de clé ? Créez-en une gratuitement sur
+            <a href="https://aistudio.google.com/apikey" class="inline-link" data-external-url="https://aistudio.google.com/apikey">Google AI Studio</a>
+            (compte Google requis).
+          </small>
         </div>
 
         <div class="field">
@@ -337,6 +342,16 @@
             <span>Ouvrir cette aide</span><kbd>F1</kbd>
             <span>Fermer un panneau</span><kbd>Échap</kbd>
           </div>
+        </section>
+
+        <section class="help-section">
+          <h3>Obtenir une clé API Gemini</h3>
+          <ol class="help-list">
+            <li>Rendez-vous sur <a href="https://aistudio.google.com/apikey" class="inline-link" data-external-url="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a> et connectez-vous avec votre compte Google.</li>
+            <li>Cliquez sur <strong>Create API key</strong> (une offre gratuite est disponible).</li>
+            <li>Copiez la clé générée (elle commence par <code>AIza…</code>).</li>
+            <li>Dans Plume, ouvrez <strong>Réglages</strong> (<code>⌘/Ctrl+,</code>), collez la clé dans <em>Clé API Gemini</em> puis cliquez sur <strong>Enregistrer</strong> (elle reste stockée uniquement sur votre ordinateur).</li>
+          </ol>
         </section>
 
         <section class="help-section">

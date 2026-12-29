@@ -235,6 +235,16 @@ fn download_update_and_quit(app: AppHandle, url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
+    if !url.starts_with("https://") {
+        return Err("URL invalide (HTTPS requis).".to_string());
+    }
+    app.opener()
+        .open_url(&url, None::<&str>)
+        .map_err(|e| format!("Impossible d'ouvrir le lien : {e}"))
+}
+
+#[tauri::command]
 async fn replace_selection_with_text(app: AppHandle, text: String) -> Result<(), String> {
     app.clipboard()
         .write_text(text)
@@ -369,6 +379,7 @@ pub fn run() {
             check_local_typography,
             check_update,
             download_update_and_quit,
+            open_external_url,
             replace_selection_with_text,
             read_clipboard_text,
             write_clipboard_text

@@ -872,6 +872,24 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     });
   }
 
+  // Liens externes (Google AI Studio, etc.) ouverts dans le navigateur par défaut
+  document.querySelectorAll("[data-external-url]").forEach((link) => {
+    link.addEventListener("click", async (e) => {
+      e.preventDefault();
+      const url = link.dataset.externalUrl;
+      if (!url) return;
+      if (isTauri) {
+        try {
+          await invoke("open_external_url", { url });
+        } catch (err) {
+          showError(String(err));
+        }
+      } else {
+        window.open(url, "_blank", "noopener");
+      }
+    });
+  });
+
   // Init thème & réglages
   const savedTheme = localStorage.getItem("plume-theme");
   if (savedTheme === "dark" || (!savedTheme && window.matchMedia("(prefers-color-scheme: dark)").matches)) {

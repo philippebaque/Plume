@@ -91,7 +91,11 @@ cargo tauri build   # Installateur natif (.dmg / .app sur macOS, .msi / .exe sur
 
 - **macOS** : l'application vit dans la **barre des menus** (`LSUIElement = true`, icône monochrome template). Pour la capture et le remplacement automatique dans les autres apps, autorisez Plume dans *Réglages Système → Confidentialité et sécurité → Accessibilité*.
 - **Windows** : l'application vit dans la **zone de notification** (system tray) avec menu contextuel complet.
-- **Clé API Gemini** : renseignez-la dans le tiroir **Réglages** de l'app (enregistrée localement avec permissions `0600` sous Unix) ou via la variable d'environnement `GEMINI_API_KEY`.
+- **Clé API Gemini** :
+  1. Rendez-vous sur https://aistudio.google.com/apikey et connectez-vous avec votre compte Google.
+  2. Cliquez sur **Create API key** (une offre gratuite est disponible).
+  3. Copiez la clé générée (`AIza…`).
+  4. Renseignez-la dans le tiroir **Réglages** de Plume (stockée localement avec permissions `0600` sous Unix) ou via la variable d'environnement `GEMINI_API_KEY`.
 
 ### 3. Installer l'extension Chrome (Manifest V3)
 
