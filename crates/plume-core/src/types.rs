@@ -231,38 +231,104 @@ pub struct ProcessResponse {
     pub attempts: Vec<ProviderAttempt>,
 }
 
-/// Identifiant d'un assistant IA dans la chaîne de priorité.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Identifiant d'un assistant ou correcteur dans la chaîne personnalisable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ProviderId {
-    Mistral,
     Gemini,
     Groq,
+    #[serde(rename = "languagetool")]
+    LanguageTool,
+    Mistral,
 }
 
-/// Ordre de priorité des assistants IA (les fournisseurs sans clé API sont ignorés automatiquement).
+impl ProviderId {
+    pub const ALL: [ProviderId; 4] = [
+        Self::Gemini,
+        Self::Groq,
+        Self::LanguageTool,
+        Self::Mistral,
+    ];
+
+    pub fn label_fr(self) -> &'static str {
+        match self {
+            Self::Gemini => "Gemini",
+            Self::Groq => "Groq",
+            Self::LanguageTool => "LanguageTool",
+            Self::Mistral => "Mistral AI",
+        }
+    }
+}
+
+/// Chaîne par défaut : Gemini → Groq → LanguageTool (gratuit) → Mistral AI (payant, réservé en ultime secours).
+pub fn default_provider_chain() -> Vec<ProviderId> {
+    vec![
+        ProviderId::Gemini,
+        ProviderId::Groq,
+        ProviderId::LanguageTool,
+        ProviderId::Mistral,
+    ]
+}
+
+/// Normalise une chaîne personnalisée (supprime les doublons et ajoute tout fournisseur manquant).
+pub fn normalize_provider_chain(raw: &[ProviderId]) -> Vec<ProviderId> {
+    let mut out = Vec::with_capacity(4);
+    for id in raw {
+        if !out.contains(id) {
+            out.push(*id);
+        }
+    }
+    for id in default_provider_chain() {
+        if !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    out
+}
+
+/// Ordre prédéfini historique (conservé pour rétrocompatibilité de lecture de config).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ProviderOrder {
-    /// Mistral AI → Gemini → Groq (défaut recommandé pour le français au quotidien).
+    /// Gemini → Groq → LanguageTool → Mistral AI (nouveau défaut gratuit d'abord).
     #[default]
+    GeminiGroqLtMistral,
+    /// Mistral AI → Gemini → Groq (meilleure qualité française naturelle, API payante).
     MistralGeminiGroq,
     /// Gemini → Mistral AI → Groq (textes très longs ou confidentiels avec compte pro/facturé).
     GeminiMistralGroq,
-    /// Groq → Gemini → Mistral AI (ultra rapide / confidentiel sans Mistral gratuit).
+    /// Groq → Gemini → Mistral AI (ultra rapide / confidentiel sans Mistral).
     GroqGeminiMistral,
 }
 
 impl ProviderOrder {
-    pub fn sequence(self) -> [ProviderId; 3] {
+    pub fn sequence(self) -> Vec<ProviderId> {
         match self {
-            Self::MistralGeminiGroq => [ProviderId::Mistral, ProviderId::Gemini, ProviderId::Groq],
-            Self::GeminiMistralGroq => [ProviderId::Gemini, ProviderId::Mistral, ProviderId::Groq],
-            Self::GroqGeminiMistral => [ProviderId::Groq, ProviderId::Gemini, ProviderId::Mistral],
+            Self::GeminiGroqLtMistral => default_provider_chain(),
+            Self::MistralGeminiGroq => vec![
+                ProviderId::Mistral,
+                ProviderId::Gemini,
+                ProviderId::Groq,
+                ProviderId::LanguageTool,
+            ],
+            Self::GeminiMistralGroq => vec![
+                ProviderId::Gemini,
+                ProviderId::Mistral,
+                ProviderId::Groq,
+                ProviderId::LanguageTool,
+            ],
+            Self::GroqGeminiMistral => vec![
+                ProviderId::Groq,
+                ProviderId::Gemini,
+                ProviderId::LanguageTool,
+                ProviderId::Mistral,
+            ],
         }
     }
 
     pub fn label_fr(self) -> &'static str {
         match self {
+            Self::GeminiGroqLtMistral => "Gemini → Groq → LanguageTool → Mistral",
             Self::MistralGeminiGroq => "Mistral AI → Gemini → Groq",
             Self::GeminiMistralGroq => "Gemini → Mistral AI → Groq",
             Self::GroqGeminiMistral => "Groq → Gemini → Mistral AI",
@@ -273,7 +339,10 @@ impl ProviderOrder {
 /// Configuration persistée de Plume.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlumeConfig {
-    /// Ordre de priorité entre Mistral AI, Gemini et Groq.
+    /// Ordre personnalisé des assistants/correcteurs (persisté entre sessions et mises à jour).
+    #[serde(default = "default_provider_chain")]
+    pub provider_chain: Vec<ProviderId>,
+    /// Ancien champ conservé pour rétrocompatibilité serde.
     #[serde(default)]
     pub provider_order: ProviderOrder,
     #[serde(default)]
@@ -295,6 +364,18 @@ pub struct PlumeConfig {
     /// Modèle Groq utilisé dans la chaîne.
     #[serde(default = "default_groq_model")]
     pub groq_model: String,
+    /// Active LanguageTool (API publique gratuite sans clé par défaut).
+    #[serde(default = "default_true")]
+    pub languagetool_enabled: bool,
+    /// Endpoint LanguageTool personnalisé (vide = https://api.languagetool.org/v2/check).
+    #[serde(default)]
+    pub languagetool_url: String,
+    /// Identifiant optionnel LanguageTool Plus.
+    #[serde(default)]
+    pub languagetool_username: String,
+    /// Clé API optionnelle LanguageTool Plus.
+    #[serde(default)]
+    pub languagetool_api_key: String,
     /// Raccourci global pour capturer et corriger la sélection (mode strict).
     #[serde(default = "default_shortcut")]
     pub shortcut: String,
@@ -353,6 +434,7 @@ fn default_bridge_port() -> u16 {
 impl Default for PlumeConfig {
     fn default() -> Self {
         Self {
+            provider_chain: default_provider_chain(),
             provider_order: ProviderOrder::default(),
             gemini_api_key: std::env::var("GEMINI_API_KEY").unwrap_or_default(),
             model: default_model(),
@@ -361,6 +443,10 @@ impl Default for PlumeConfig {
             mistral_model: default_mistral_model(),
             groq_api_key: std::env::var("GROQ_API_KEY").unwrap_or_default(),
             groq_model: default_groq_model(),
+            languagetool_enabled: true,
+            languagetool_url: String::new(),
+            languagetool_username: String::new(),
+            languagetool_api_key: String::new(),
             shortcut: default_shortcut(),
             shortcut_style: default_shortcut_style(),
             shortcut_reformulate: default_shortcut_reformulate(),

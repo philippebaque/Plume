@@ -50,6 +50,8 @@ async fn health_handler(State(state): State<BridgeState>) -> Json<Value> {
         "author": crate::APP_AUTHOR,
         "model": cfg.model,
         "provider_order": cfg.provider_order,
+        "provider_chain": cfg.provider_chain,
+        "languagetool_enabled": cfg.languagetool_enabled,
         "thinking_level": cfg.thinking_level,
         "has_api_key": !cfg.gemini_api_key.trim().is_empty(),
         "has_mistral_key": !cfg.mistral_api_key.trim().is_empty(),
@@ -61,11 +63,18 @@ fn build_client(cfg: &PlumeConfig) -> GeminiClient {
     GeminiClient::new(cfg.gemini_api_key.clone(), cfg.model.clone())
         .with_thinking_level(cfg.thinking_level)
         .with_provider_order(cfg.provider_order)
+        .with_provider_chain(cfg.provider_chain.clone())
         .with_fallback(crate::fallback::FallbackConfig {
             mistral_api_key: cfg.mistral_api_key.clone(),
             mistral_model: cfg.mistral_model.clone(),
             groq_api_key: cfg.groq_api_key.clone(),
             groq_model: cfg.groq_model.clone(),
+        })
+        .with_languagetool(crate::languagetool::LanguageToolConfig {
+            enabled: cfg.languagetool_enabled,
+            url: cfg.languagetool_url.clone(),
+            username: cfg.languagetool_username.clone(),
+            api_key: cfg.languagetool_api_key.clone(),
         })
 }
 

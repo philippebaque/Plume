@@ -38,12 +38,24 @@
     }
     button:hover { background: #C44D34; }
     .saved { color: #1F6E4E; font-size: 12.5px; font-weight: 600; }
+    .chain-list { display: flex; flex-direction: column; gap: 6px; }
+    .chain-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid #E3DCD0; border-radius: 7px; background: #FAF8F4; }
+    .chain-rank { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #CFC6B7; background: #FFFFFF; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .chain-meta { flex: 1; display: flex; flex-direction: column; }
+    .chain-name { font-size: 13px; font-weight: 600; color: #1C2229; }
+    .chain-sub { font-size: 11px; color: #6B655D; }
+    .chain-btn { background: #FFFFFF; color: #4F555C; border: 1px solid #CFC6B7; padding: 3px 8px; border-radius: 5px; font-size: 12px; cursor: pointer; }
+    .chain-btn:hover:not(:disabled) { background: #FAF0ED; color: #C44D34; border-color: #C44D34; }
+    .chain-btn:disabled { opacity: 0.35; cursor: default; }
+    .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .preset-btn { background: #FFFFFF; color: #4F555C; border: 1px solid #CFC6B7; padding: 4px 10px; border-radius: 999px; font-size: 11.5px; cursor: pointer; }
+    .preset-btn:hover { background: #FAF0ED; color: #C44D34; border-color: #C44D34; }
   </style>
 </head>
 <body>
   <main class="card">
     <h1>Options de Plume</h1>
-    <p class="lead">Connectez l’extension à l’application desktop Plume (recommandé) ou utilisez directement votre clé API Gemini.</p>
+    <p class="lead">Connectez l’extension à l’application desktop Plume (recommandé) ou utilisez directement vos fournisseurs ci-dessous.</p>
 
     <form id="form">
       <div class="field">
@@ -51,35 +63,25 @@
         <select id="providerMode">
           <option value="auto">Automatique (app desktop si active, sinon API directe)</option>
           <option value="bridge">Uniquement via l’application desktop (127.0.0.1)</option>
-          <option value="direct">Uniquement via l’API Gemini directe</option>
+          <option value="direct">Uniquement via les API directes</option>
         </select>
       </div>
 
       <div class="field">
-        <label for="providerOrder">Ordre de priorité des assistants IA (mode direct)</label>
-        <select id="providerOrder">
-          <option value="mistral_gemini_groq">Mistral → Gemini → Groq (recommandé)</option>
-          <option value="gemini_mistral_groq">Gemini → Mistral → Groq (long / confidentiel)</option>
-          <option value="groq_gemini_mistral">Groq → Gemini → Mistral (rapide / confidentiel)</option>
-        </select>
-        <small>Les assistants sans clé API sont sautés automatiquement. Depuis <strong>déc. 2026</strong>, l’API Mistral est <strong>payante mais peu chère</strong> (~0,15 $/M entrée, ~0,60 $/M sortie sur <code>mistral-small-latest</code>).</small>
+        <label>Ordre personnalisé des assistants (mode direct, mémorisé)</label>
+        <div id="providerChainList" class="chain-list"></div>
+        <div class="preset-row">
+          <button type="button" class="preset-btn" data-preset="gemini,groq,languagetool,mistral">Gratuit d’abord</button>
+          <button type="button" class="preset-btn" data-preset="mistral,gemini,groq,languagetool">Meilleur en FR</button>
+          <button type="button" class="preset-btn" data-preset="languagetool,gemini,groq,mistral">Règles d’abord</button>
+        </div>
+        <small>Votre ordre persiste après fermeture et mise à jour. Défaut : <strong>Gemini → Groq → LanguageTool → Mistral AI</strong>. Bien que <strong>Mistral AI</strong> soit payant depuis déc. 2026 (~0,15 $/M entrée), il reste <strong>la meilleure alternative pour le français</strong> car il est entraîné en priorité sur le français.</small>
       </div>
 
       <div class="field">
-        <label for="mistralApiKey">1. Clé API Mistral AI (principal par défaut)</label>
-        <input id="mistralApiKey" type="password" placeholder="Clé Mistral…" autocomplete="off" />
-        <small>Priorité française (nuances, accords, typographie « »). API payante mais très abordable depuis déc. 2026. Clé sur <a href="https://console.mistral.ai/api-keys" target="_blank" rel="noopener" style="color: #C44D34;">console.mistral.ai/api-keys</a>.</small>
-      </div>
-
-      <div class="field">
-        <label for="mistralModel">Modèle Mistral AI</label>
-        <input id="mistralModel" type="text" value="mistral-small-latest" />
-      </div>
-
-      <div class="field">
-        <label for="geminiApiKey">2. Clé API Gemini (secours 1 par défaut)</label>
+        <label for="geminiApiKey">1. Clé API Gemini (principal par défaut — gratuit)</label>
         <input id="geminiApiKey" type="password" placeholder="AIza…" autocomplete="off" />
-        <small>Excellent sur les textes longs, la préservation du balisage (MD/LaTeX/HTML) et les données confidentielles (compte pro/facturé). Clé sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color: #C44D34;">Google AI Studio</a>.</small>
+        <small>Excellent sur les textes longs et la préservation du balisage (MD/LaTeX/HTML). Clé sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color: #C44D34;">Google AI Studio</a>.</small>
       </div>
 
       <div class="field">
@@ -103,15 +105,37 @@
       </div>
 
       <div class="field">
-        <label for="groqApiKey">3. Clé API Groq (secours 2 par défaut)</label>
+        <label for="groqApiKey">2. Clé API Groq (secours 1 par défaut — gratuit)</label>
         <input id="groqApiKey" type="password" placeholder="gsk_…" autocomplete="off" />
-        <small>Filet de sécurité quasi instantané si Mistral et Gemini sont indisponibles. Clé gratuite sur <a href="https://console.groq.com/keys" target="_blank" rel="noopener" style="color: #C44D34;">console.groq.com/keys</a> (Groq avec un « Q », différent de Grok xAI).</small>
+        <small>Filet de sécurité quasi instantané et gratuit si Gemini est indisponible. Clé sur <a href="https://console.groq.com/keys" target="_blank" rel="noopener" style="color: #C44D34;">console.groq.com/keys</a> (Groq avec un « Q », différent de Grok xAI).</small>
       </div>
 
       <div class="field">
         <label for="groqModel">Modèle Groq</label>
         <input id="groqModel" type="text" value="openai/gpt-oss-120b" />
         <small>Défaut actif : <code>openai/gpt-oss-120b</code> (remplaçant officiel de <code>llama-3.3-70b-versatile</code>, encore tenté en secours).</small>
+      </div>
+
+      <label class="check">
+        <input id="languagetoolEnabled" type="checkbox" checked />
+        <span><strong>3. Activer LanguageTool</strong> (gratuit, sans clé — correction stricte &amp; style)</span>
+      </label>
+
+      <div class="field">
+        <label for="languagetoolUrl">Serveur LanguageTool personnalisé (optionnel)</label>
+        <input id="languagetoolUrl" type="text" placeholder="https://api.languagetool.org/v2/check (défaut public)" />
+        <small>API publique gratuite : 20 req/min, ~20 Ko/texte. Ignoré automatiquement pour la reformulation.</small>
+      </div>
+
+      <div class="field">
+        <label for="mistralApiKey">4. Clé API Mistral AI (secours 3 par défaut — payant, meilleur en FR)</label>
+        <input id="mistralApiKey" type="password" placeholder="Clé Mistral…" autocomplete="off" />
+        <small><strong>Meilleure alternative pour le français</strong> (entraîné en français). API payante mais peu chère depuis déc. 2026 (~0,15 $/M entrée, ~0,60 $/M sortie). Clé sur <a href="https://console.mistral.ai/api-keys" target="_blank" rel="noopener" style="color: #C44D34;">console.mistral.ai/api-keys</a>.</small>
+      </div>
+
+      <div class="field">
+        <label for="mistralModel">Modèle Mistral AI</label>
+        <input id="mistralModel" type="text" value="mistral-small-latest" />
       </div>
 
       <div class="field">
@@ -142,22 +166,25 @@
         <strong>Objectif :</strong> corriger proprement l’orthographe, la grammaire et la typographie française sans réécrire votre style, préserver le balisage (Markdown, LaTeX, HTML), repérer les lourdeurs et proposer 6 tons de reformulation (<em>Plus clair</em>, <em>Plus précis</em>, <em>Plus formel</em>, <em>Professionnel</em>, <em>Familier</em>, <em>Plus technique</em>).
       </p>
       <p style="margin: 0 0 8px;">
-        <strong>Ordre de priorité (v0.4.1) :</strong> par défaut <strong>Mistral AI → Gemini → Groq</strong> (meilleure qualité naturelle en français). Toute clé non renseignée est sautée automatiquement. <em>Quand inverser ?</em> Pour les <strong>textes très longs</strong> ou si vous préférez commencer par une clé gratuite, sélectionnez <em>Gemini → Mistral → Groq</em> ou <em>Groq → Gemini → Mistral</em>.
+        <strong>Ordre de priorité (v0.5.0) :</strong> par défaut <strong>Gemini → Groq → LanguageTool → Mistral AI</strong> (solutions gratuites d’abord). Vous pouvez réordonner librement cette liste ci-dessus avec les flèches <code>↑</code> / <code>↓</code> : le choix est mémorisé durablement.
       </p>
       <p style="margin: 0 0 8px;">
-        <strong>Obtenir une clé API Mistral AI :</strong> créez un compte sur <a href="https://console.mistral.ai/api-keys" target="_blank" rel="noopener" style="color: #C44D34;">console.mistral.ai/api-keys</a> → <em>Create new key</em>. <em>Important (déc. 2026) :</em> l’API Mistral est désormais <strong>payante mais très peu chère</strong> (env. <code>0,15 $/M</code> jetons en entrée et <code>0,60 $/M</code> en sortie sur <code>mistral-small-latest</code>). Activez la facturation (<em>Admin Panel → Billing</em>), sinon l’API retourne une erreur <code>402</code>.
+        <strong>Obtenir une clé API Gemini :</strong> rendez-vous sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color: #C44D34;">aistudio.google.com/apikey</a> → <em>Create API key</em> (clé <code>AIza…</code>, offre gratuite disponible).
       </p>
       <p style="margin: 0 0 8px;">
-        <strong>Obtenir une clé API Gemini :</strong> rendez-vous sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color: #C44D34;">aistudio.google.com/apikey</a> → <em>Create API key</em> (clé <code>AIza…</code>).
+        <strong>Obtenir une clé API Groq :</strong> inscrivez-vous sur <a href="https://console.groq.com/keys" target="_blank" rel="noopener" style="color: #C44D34;">console.groq.com/keys</a> (<em>Groq</em> avec un <strong>Q</strong>, différent de xAI Grok) → <em>Create API Key</em> (clé <code>gsk_…</code>, offre gratuite sans carte bancaire). Plume utilise <code>openai/gpt-oss-120b</code> par défaut avec <code>reasoning_effort: "low"</code>.
       </p>
       <p style="margin: 0 0 8px;">
-        <strong>Obtenir une clé API Groq :</strong> inscrivez-vous sur <a href="https://console.groq.com/keys" target="_blank" rel="noopener" style="color: #C44D34;">console.groq.com/keys</a> (<em>Groq</em> avec un <strong>Q</strong>, différent de xAI Grok) → <em>Create API Key</em> (clé <code>gsk_…</code>, offre gratuite sans carte bancaire). <code>llama-3.3-70b-versatile</code> étant retiré des offres gratuites depuis août 2026, Plume utilise <code>openai/gpt-oss-120b</code> par défaut (avec repli sur <code>openai/gpt-oss-20b</code> puis <code>llama-3.3-70b-versatile</code>).
+        <strong>LanguageTool :</strong> fonctionne <strong>gratuitement sans clé API</strong> pour la correction stricte et le style (20 req/min, ~20 Ko/texte).
+      </p>
+      <p style="margin: 0 0 8px;">
+        <strong>Obtenir une clé API Mistral AI :</strong> créez un compte sur <a href="https://console.mistral.ai/api-keys" target="_blank" rel="noopener" style="color: #C44D34;">console.mistral.ai/api-keys</a> → <em>Create new key</em>. <em>Important (déc. 2026) :</em> l’API Mistral est désormais <strong>payante mais très peu chère</strong> (env. <code>0,15 $/M</code> jetons en entrée et <code>0,60 $/M</code> en sortie sur <code>mistral-small-latest</code> ; activez la facturation pour éviter l’erreur <code>402</code>). <strong>Bien que payant, Mistral AI reste la meilleure alternative pour du texte en français</strong> car il est entraîné avec une forte priorité sur la langue française.
       </p>
       <p style="margin: 0 0 8px;">
         <strong>Raccourcis :</strong> <code>Alt+Shift+P</code> (correction stricte) · <code>Alt+Shift+Y</code> (style &amp; lourdeurs) · <code>Alt+Shift+R</code> (reformuler).
       </p>
       <p style="margin: 0; color: #77726A; font-size: 11.5px;">
-        Plume <strong>v0.4.1</strong> · 2026-12-29 · <strong>Philippe BAQUE - philippe@baque.fr</strong> ·
+        Plume <strong>v0.5.0</strong> · 2026-12-29 · <strong>Philippe BAQUE - philippe@baque.fr</strong> ·
         <a href="https://github.com/philippebaque/Plume/releases" target="_blank" rel="noopener" style="color: #C44D34;">Vérifier les mises à jour</a>
       </p>
     </section>

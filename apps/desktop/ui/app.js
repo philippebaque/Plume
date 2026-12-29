@@ -5,10 +5,31 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.4.1",
+    version: "0.5.0",
     release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
+  };
+
+  const DEFAULT_PROVIDER_CHAIN = ["gemini", "groq", "languagetool", "mistral"];
+
+  const PROVIDER_META = {
+    gemini: {
+      name: "Google Gemini",
+      desc: "Gratuit · textes longs & balisage",
+    },
+    groq: {
+      name: "Groq",
+      desc: "Gratuit · ultra rapide",
+    },
+    languagetool: {
+      name: "LanguageTool",
+      desc: "Gratuit, sans clé · strict & style",
+    },
+    mistral: {
+      name: "Mistral AI",
+      desc: "Payant (peu cher) · meilleur en français",
+    },
   };
 
   const MODE_META = {
@@ -47,7 +68,8 @@
 Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit être exécutée avant de pousser les modifications. Pour les rapports **LaTeX**, la formule $\\frac{a}{b}$ reste intacte.`;
 
   let currentMode = "strict";
-  let activeProviderOrder = "mistral_gemini_groq";
+  let activeProviderChain = [...DEFAULT_PROVIDER_CHAIN];
+  let lastConfigSummary = null;
   let lastResponse = null;
   let toastTimer = null;
   let pendingUpdateUrl = null;
@@ -91,7 +113,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     btnCloseSettings: document.getElementById("btn-close-settings"),
     settingsBackdrop: document.getElementById("settings-backdrop"),
     settingsForm: document.getElementById("settings-form"),
-    cfgProviderOrder: document.getElementById("cfg-provider-order"),
+    cfgProviderChainList: document.getElementById("cfg-provider-chain-list"),
     cfgApiKey: document.getElementById("cfg-api-key"),
     cfgKeyStatus: document.getElementById("cfg-key-status"),
     cfgModel: document.getElementById("cfg-model"),
@@ -102,6 +124,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     cfgGroqKey: document.getElementById("cfg-groq-key"),
     cfgGroqStatus: document.getElementById("cfg-groq-status"),
     cfgGroqModel: document.getElementById("cfg-groq-model"),
+    cfgLtEnabled: document.getElementById("cfg-lt-enabled"),
+    cfgLtUrl: document.getElementById("cfg-lt-url"),
     cfgShortcut: document.getElementById("cfg-shortcut"),
     cfgShortcutStyle: document.getElementById("cfg-shortcut-style"),
     cfgShortcutReformulate: document.getElementById("cfg-shortcut-reformulate"),
@@ -481,7 +505,11 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       el.providerBadge.classList.remove("hidden");
     } else if (provider.startsWith("groq:")) {
       el.providerBadge.textContent = "Groq";
-      el.providerBadge.title = `Secours 2 : ${provider}`;
+      el.providerBadge.title = `Réponse générée via ${provider}`;
+      el.providerBadge.classList.remove("hidden");
+    } else if (provider.startsWith("languagetool:")) {
+      el.providerBadge.textContent = "LanguageTool";
+      el.providerBadge.title = "Correction grammaticale via LanguageTool (API publique gratuite)";
       el.providerBadge.classList.remove("hidden");
     } else if (provider === "local:typographie") {
       el.providerBadge.textContent = "Local";
@@ -748,19 +776,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   }
 
   function initialTryingEntry() {
-    if (activeProviderOrder === "gemini_mistral_groq") {
-      return {
-        provider: "Gemini",
-        model: activeModel,
-        tier: "principal",
-        attempt: 1,
-        status: "trying",
-        code: null,
-        elapsed_ms: 0,
-        detail: "",
-      };
-    }
-    if (activeProviderOrder === "groq_gemini_mistral") {
+    const first = activeProviderChain[0] || "gemini";
+    if (first === "groq") {
       return {
         provider: "Groq",
         model: (el.cfgGroqModel && el.cfgGroqModel.value.trim()) || "openai/gpt-oss-120b",
@@ -772,9 +789,33 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         detail: "",
       };
     }
+    if (first === "languagetool") {
+      return {
+        provider: "LanguageTool",
+        model: "v2/check",
+        tier: "principal",
+        attempt: 1,
+        status: "trying",
+        code: null,
+        elapsed_ms: 0,
+        detail: "",
+      };
+    }
+    if (first === "mistral") {
+      return {
+        provider: "Mistral AI",
+        model: (el.cfgMistralModel && el.cfgMistralModel.value.trim()) || "mistral-small-latest",
+        tier: "principal",
+        attempt: 1,
+        status: "trying",
+        code: null,
+        elapsed_ms: 0,
+        detail: "",
+      };
+    }
     return {
-      provider: "Mistral AI",
-      model: (el.cfgMistralModel && el.cfgMistralModel.value.trim()) || "mistral-small-latest",
+      provider: "Gemini",
+      model: activeModel,
       tier: "principal",
       attempt: 1,
       status: "trying",
@@ -938,24 +979,107 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     }
   }
 
+  function normalizeProviderChain(raw) {
+    const out = [];
+    if (Array.isArray(raw)) {
+      for (const id of raw) {
+        if (DEFAULT_PROVIDER_CHAIN.includes(id) && !out.includes(id)) {
+          out.push(id);
+        }
+      }
+    }
+    for (const id of DEFAULT_PROVIDER_CHAIN) {
+      if (!out.includes(id)) out.push(id);
+    }
+    return out;
+  }
+
+  function providerStatusInfo(id, cfg) {
+    if (id === "languagetool") {
+      const enabled = cfg ? cfg.languagetool_enabled !== false : el.cfgLtEnabled ? el.cfgLtEnabled.checked : true;
+      return enabled
+        ? { text: "Actif (gratuit, sans clé)", ok: true }
+        : { text: "Désactivé", ok: false };
+    }
+    if (!cfg) return { text: PROVIDER_META[id]?.desc || "", ok: false };
+    if (id === "gemini") {
+      return cfg.has_api_key
+        ? { text: "Clé active · gratuit", ok: true }
+        : { text: "Clé manquante · textes longs", ok: false };
+    }
+    if (id === "groq") {
+      return cfg.has_groq_key
+        ? { text: "Clé active · gratuit, rapide", ok: true }
+        : { text: "Clé manquante · gratuit, rapide", ok: false };
+    }
+    return cfg.has_mistral_key
+      ? { text: "Clé active · meilleur en français", ok: true }
+      : { text: "Clé absente · payant, meilleur en FR", ok: false };
+  }
+
+  function renderProviderChainEditor() {
+    if (!el.cfgProviderChainList) return;
+    el.cfgProviderChainList.innerHTML = activeProviderChain
+      .map((id, idx) => {
+        const meta = PROVIDER_META[id] || { name: id, desc: "" };
+        const st = providerStatusInfo(id, lastConfigSummary);
+        return `
+          <div class="chain-item" role="listitem" data-provider-id="${escapeHtml(id)}">
+            <span class="chain-rank">${idx + 1}</span>
+            <div class="chain-info">
+              <span class="chain-name">${escapeHtml(meta.name)}</span>
+              <span class="chain-sub ${st.ok ? "is-ok" : ""}">${escapeHtml(st.text)}</span>
+            </div>
+            <div class="chain-controls">
+              <button type="button" class="chain-move-btn" data-move="up" data-idx="${idx}" aria-label="Monter ${escapeHtml(meta.name)}" title="Monter" ${idx === 0 ? "disabled" : ""}>↑</button>
+              <button type="button" class="chain-move-btn" data-move="down" data-idx="${idx}" aria-label="Descendre ${escapeHtml(meta.name)}" title="Descendre" ${idx === activeProviderChain.length - 1 ? "disabled" : ""}>↓</button>
+            </div>
+          </div>`;
+      })
+      .join("");
+
+    el.cfgProviderChainList.querySelectorAll("[data-move]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.idx);
+        const dir = btn.dataset.move === "up" ? -1 : 1;
+        const target = idx + dir;
+        if (target < 0 || target >= activeProviderChain.length) return;
+        const next = [...activeProviderChain];
+        [next[idx], next[target]] = [next[target], next[idx]];
+        activeProviderChain = next;
+        try {
+          localStorage.setItem("plume-provider-chain", JSON.stringify(activeProviderChain));
+        } catch {
+          /* ignore */
+        }
+        renderProviderChainEditor();
+      });
+    });
+  }
+
+  document.querySelectorAll("[data-chain-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const ids = String(btn.dataset.chainPreset || "").split(",").map((s) => s.trim()).filter(Boolean);
+      activeProviderChain = normalizeProviderChain(ids);
+      try {
+        localStorage.setItem("plume-provider-chain", JSON.stringify(activeProviderChain));
+      } catch {
+        /* ignore */
+      }
+      renderProviderChainEditor();
+      showToast("Ordre mis à jour (pensez à enregistrer)");
+    });
+  });
+
   function renderFooterMissingKeys(cfg) {
     if (!el.footerMissingKeys || !cfg) return;
     const missing = [];
-    if (!cfg.has_mistral_key) {
-      missing.push({
-        label: "Mistral AI",
-        hint: "payante, peu chère dès déc. 2026",
-        title:
-          "Clé Mistral AI absente — meilleure qualité naturelle en français (API payante mais très abordable depuis déc. 2026 : ~0,15 $/M entrée). Cliquer pour l’ajouter.",
-        fieldId: "cfg-mistral-key",
-      });
-    }
     if (!cfg.has_api_key) {
       missing.push({
         label: "Gemini",
-        hint: "textes longs",
+        hint: "gratuit, textes longs",
         title:
-          "Clé Gemini absente — très performante sur les textes longs et la préservation du balisage (Markdown, LaTeX, HTML). Cliquer pour l’ajouter.",
+          "Clé Gemini absente — gratuit et très performant sur les textes longs et la préservation du balisage (Markdown, LaTeX, HTML). Cliquer pour l’ajouter.",
         fieldId: "cfg-api-key",
       });
     }
@@ -964,8 +1088,17 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         label: "Groq",
         hint: "gratuit, rapide",
         title:
-          "Clé Groq absente — filet de sécurité quasi instantané et gratuit si Mistral/Gemini sont indisponibles. Cliquer pour l’ajouter.",
+          "Clé Groq absente — filet de sécurité quasi instantané et gratuit si Gemini est indisponible. Cliquer pour l’ajouter.",
         fieldId: "cfg-groq-key",
+      });
+    }
+    if (!cfg.has_mistral_key) {
+      missing.push({
+        label: "Mistral AI",
+        hint: "payant, meilleur en FR",
+        title:
+          "Clé Mistral AI absente — bien que payante (peu chère depuis déc. 2026 : ~0,15 $/M entrée), elle reste la meilleure alternative pour le français. Cliquer pour l’ajouter.",
+        fieldId: "cfg-mistral-key",
       });
     }
 
@@ -973,7 +1106,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     if (missing.length === 0) {
       el.footerMissingKeys.innerHTML =
         '<span class="footer-sep" aria-hidden="true">·</span>' +
-        '<span class="footer-keys-ok" title="Mistral AI, Gemini et Groq sont tous configurés">✓ 3/3 clés actives</span>';
+        '<span class="footer-keys-ok" title="Gemini, Groq, LanguageTool et Mistral AI sont tous actifs">✓ 4/4 moteurs actifs</span>';
       return;
     }
 
@@ -998,21 +1131,38 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       el.statusSubtitle.textContent = "Aperçu navigateur (pont local si actif)";
       applyAppInfo(APP_FALLBACK_INFO);
       syncModelSelectors(activeModel);
+      try {
+        const savedChain = JSON.parse(localStorage.getItem("plume-provider-chain") || "null");
+        activeProviderChain = normalizeProviderChain(savedChain);
+      } catch {
+        activeProviderChain = [...DEFAULT_PROVIDER_CHAIN];
+      }
+      renderProviderChainEditor();
       fetch("http://127.0.0.1:47831/health")
         .then((r) => (r.ok ? r.json() : null))
         .then((health) => {
-          if (health) renderFooterMissingKeys(health);
+          if (health) {
+            lastConfigSummary = health;
+            if (Array.isArray(health.provider_chain)) {
+              activeProviderChain = normalizeProviderChain(health.provider_chain);
+            }
+            renderProviderChainEditor();
+            renderFooterMissingKeys(health);
+          }
         })
         .catch(() => {});
       return;
     }
     try {
       const [info, cfg] = await Promise.all([invoke("get_app_info"), invoke("get_config")]);
+      lastConfigSummary = cfg;
       applyAppInfo(info);
       syncModelSelectors(cfg.model || "gemini-3.5-flash-lite");
-      activeProviderOrder = cfg.provider_order || "mistral_gemini_groq";
-      if (el.cfgProviderOrder) {
-        el.cfgProviderOrder.value = activeProviderOrder;
+      activeProviderChain = normalizeProviderChain(cfg.provider_chain);
+      try {
+        localStorage.setItem("plume-provider-chain", JSON.stringify(activeProviderChain));
+      } catch {
+        /* ignore */
       }
       el.cfgThinkingLevel.value = cfg.thinking_level || "low";
       if (!el.cfgThinkingLevel.value) el.cfgThinkingLevel.value = "low";
@@ -1025,6 +1175,12 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       el.cfgBridgePort.value = cfg.bridge_port || 47831;
       el.preserveMarkup.checked = cfg.preserve_markup !== false;
       el.selectMarkup.value = cfg.default_markup || "auto";
+      if (el.cfgLtEnabled) {
+        el.cfgLtEnabled.checked = cfg.languagetool_enabled !== false;
+      }
+      if (el.cfgLtUrl) {
+        el.cfgLtUrl.value = cfg.languagetool_url || "";
+      }
       el.cfgKeyStatus.classList.toggle("key-ok", Boolean(cfg.has_api_key));
       el.cfgKeyStatus.textContent = cfg.has_api_key
         ? `✓ Clé enregistrée (${cfg.api_key_masked}). Laissez ce champ vide pour la conserver.`
@@ -1037,7 +1193,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         el.cfgMistralStatus.classList.toggle("key-ok", Boolean(cfg.has_mistral_key));
         el.cfgMistralStatus.textContent = cfg.has_mistral_key
           ? `✓ Clé Mistral enregistrée (${cfg.mistral_key_masked}). Laissez vide pour la conserver.`
-          : "Priorité française élevée (API payante mais peu chère depuis déc. 2026 ; ignoré si vide).";
+          : "Meilleure alternative pour le français (payant mais peu cher depuis déc. 2026 ; ignoré si vide).";
       }
       if (el.cfgGroqModel) {
         el.cfgGroqModel.value = cfg.groq_model || "openai/gpt-oss-120b";
@@ -1049,6 +1205,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
           : "Filet de sécurité ultra rapide et gratuit (ignoré automatiquement si la clé est vide).";
       }
 
+      renderProviderChainEditor();
       renderFooterMissingKeys(cfg);
 
       const scStrict = formatShortcutDisplay(el.cfgShortcut.value);
@@ -1190,19 +1347,32 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   el.btnDownloadUpdate.addEventListener("click", triggerDownloadAndQuit);
   el.btnDismissUpdate.addEventListener("click", () => el.updateBanner.classList.add("hidden"));
 
+  if (el.cfgLtEnabled) {
+    el.cfgLtEnabled.addEventListener("change", () => {
+      if (lastConfigSummary) {
+        lastConfigSummary.languagetool_enabled = el.cfgLtEnabled.checked;
+      }
+      renderProviderChainEditor();
+    });
+  }
+
   el.settingsForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     el.settingsSavedMsg.classList.remove("is-error");
+    try {
+      localStorage.setItem("plume-provider-chain", JSON.stringify(activeProviderChain));
+    } catch {
+      /* ignore */
+    }
     if (!isTauri) {
-      el.settingsSavedMsg.textContent = "Pont Tauri inactif (aperçu navigateur)";
-      el.settingsSavedMsg.classList.add("is-error");
+      el.settingsSavedMsg.textContent = "Ordre mémorisé en local (pont Tauri inactif)";
       el.settingsSavedMsg.classList.remove("hidden");
-      showToast("Réglages actifs dans l’app desktop Plume");
+      showToast("Ordre mémorisé en aperçu navigateur");
       return;
     }
     try {
       await invoke("update_config", {
-        providerOrder: el.cfgProviderOrder ? el.cfgProviderOrder.value : "mistral_gemini_groq",
+        providerChain: activeProviderChain,
         newApiKey: el.cfgApiKey.value.trim() || null,
         model: el.cfgModel.value,
         thinkingLevel: el.cfgThinkingLevel.value,
@@ -1214,6 +1384,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         groqModel: el.cfgGroqModel
           ? el.cfgGroqModel.value.trim() || "openai/gpt-oss-120b"
           : null,
+        languagetoolEnabled: el.cfgLtEnabled ? el.cfgLtEnabled.checked : true,
+        languagetoolUrl: el.cfgLtUrl ? el.cfgLtUrl.value.trim() : "",
         shortcut: el.cfgShortcut.value.trim(),
         shortcutStyle: el.cfgShortcutStyle.value.trim(),
         shortcutReformulate: el.cfgShortcutReformulate.value.trim(),

@@ -2,6 +2,7 @@ pub mod config;
 pub mod diff;
 pub mod fallback;
 pub mod gemini;
+pub mod languagetool;
 pub mod lexicon;
 pub mod markup;
 pub mod prompts;
@@ -21,6 +22,11 @@ pub use fallback::{
     FallbackProvider, DEFAULT_GROQ_MODEL, DEFAULT_MISTRAL_MODEL,
 };
 pub use gemini::{GeminiClient, FORGOTTEN_WORD_ORDER};
+pub use languagetool::{
+    apply_languagetool_matches, check_languagetool, collect_protected_ranges,
+    utf16_offset_to_byte_index, LanguageToolConfig, LtMatch, LtReplacement, LtResponse,
+    DEFAULT_LANGUAGETOOL_URL,
+};
 pub use lexicon::{
     build_forgotten_word_instruction, build_forgotten_word_schema, build_lexicon_instruction,
     build_lexicon_schema, decode_html_entities, default_dictionary_sources,
@@ -376,22 +382,72 @@ mod tests {
     }
 
     #[test]
-    fn provider_order_defaults_to_mistral_gemini_groq() {
-        assert_eq!(ProviderOrder::default(), ProviderOrder::MistralGeminiGroq);
+    fn provider_order_defaults_to_gemini_groq_lt_mistral() {
         assert_eq!(
-            ProviderOrder::MistralGeminiGroq.sequence(),
-            [ProviderId::Mistral, ProviderId::Gemini, ProviderId::Groq]
+            default_provider_chain(),
+            vec![
+                ProviderId::Gemini,
+                ProviderId::Groq,
+                ProviderId::LanguageTool,
+                ProviderId::Mistral,
+            ]
         );
+        assert_eq!(ProviderOrder::default(), ProviderOrder::GeminiGroqLtMistral);
         assert_eq!(
-            ProviderOrder::GeminiMistralGroq.sequence(),
-            [ProviderId::Gemini, ProviderId::Mistral, ProviderId::Groq]
-        );
-        assert_eq!(
-            ProviderOrder::GroqGeminiMistral.sequence(),
-            [ProviderId::Groq, ProviderId::Gemini, ProviderId::Mistral]
+            normalize_provider_chain(&[ProviderId::Mistral, ProviderId::Mistral, ProviderId::Gemini]),
+            vec![
+                ProviderId::Mistral,
+                ProviderId::Gemini,
+                ProviderId::Groq,
+                ProviderId::LanguageTool,
+            ]
         );
         let cfg: PlumeConfig = serde_json::from_str("{}").unwrap();
-        assert_eq!(cfg.provider_order, ProviderOrder::MistralGeminiGroq);
+        assert_eq!(cfg.provider_chain, default_provider_chain());
+        assert!(cfg.languagetool_enabled);
+    }
+
+    #[test]
+    fn languagetool_utf16_and_markup_protection() {
+        let text = "Été : il a mangé `code` et un erreure.";
+        // UTF-16 offset of "erreure"
+        let byte_idx = text.find("erreure").unwrap();
+        let utf16_off = text[..byte_idx].encode_utf16().count();
+        assert_eq!(utf16_offset_to_byte_index(text, utf16_off), Some(byte_idx));
+
+        let code_idx = text.find("code").unwrap();
+        let code_off = text[..code_idx].encode_utf16().count();
+
+        let matches = vec![
+            LtMatch {
+                message: "Faute d'orthographe".to_string(),
+                short_message: "Orthographe".to_string(),
+                offset: code_off,
+                length: 4,
+                replacements: vec![LtReplacement { value: "CODE".to_string() }],
+                rule: None,
+            },
+            LtMatch {
+                message: "Genre incorrect".to_string(),
+                short_message: "Orthographe".to_string(),
+                offset: utf16_off,
+                length: 7,
+                replacements: vec![LtReplacement { value: "erreur".to_string() }],
+                rule: None,
+            },
+        ];
+
+        let (strict_out, strict_changes) =
+            apply_languagetool_matches(text, &matches, TaskMode::Strict, true);
+        assert!(strict_out.contains("`code`"));
+        assert!(strict_out.contains("un erreur."));
+        assert_eq!(strict_changes.len(), 1);
+
+        let (style_out, style_changes) =
+            apply_languagetool_matches(text, &matches, TaskMode::StyleCheck, true);
+        assert!(style_out.contains("`code`"));
+        assert!(style_out.contains("erreure (suggestion : erreur)"));
+        assert_eq!(style_changes.len(), 1);
     }
 
     #[test]

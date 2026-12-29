@@ -39,6 +39,7 @@ pub fn load_config() -> PlumeConfig {
     if cfg.groq_model.trim().is_empty() {
         cfg.groq_model = crate::types::default_groq_model();
     }
+    cfg.provider_chain = crate::types::normalize_provider_chain(&cfg.provider_chain);
     cfg.model = crate::gemini::normalize_model_name(&cfg.model);
     cfg
 }

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Plume — Correcteur & reformulation française",
-  "version": "0.4.1",
-  "description": "Corrige l'orthographe, la grammaire, la typographie française et propose 6 tons de reformulation (Gemini avec secours Mistral AI & Groq) en préservant le balisage.",
+  "version": "0.5.0",
+  "description": "Corrige l'orthographe, la grammaire, la typographie française et propose 6 tons de reformulation (Gemini → Groq → LanguageTool → Mistral AI, ordre personnalisable) en préservant le balisage.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -19,6 +19,7 @@
     "https://generativelanguage.googleapis.com/*",
     "https://api.mistral.ai/*",
     "https://api.groq.com/*",
+    "https://api.languagetool.org/*",
     "http://127.0.0.1/*"
   ],
   "background": {
@@ -27,7 +28,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Plume v0.4.1 — Philippe BAQUE",
+    "default_title": "Plume v0.5.0 — Philippe BAQUE",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",

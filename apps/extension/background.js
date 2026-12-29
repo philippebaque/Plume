@@ -5,9 +5,13 @@ import {
   detectMarkup,
 } from "./prompts.js";
 
+const DEFAULT_PROVIDER_CHAIN = ["gemini", "groq", "languagetool", "mistral"];
+const DEFAULT_LANGUAGETOOL_URL = "https://api.languagetool.org/v2/check";
+
 const DEFAULT_SETTINGS = {
   providerMode: "auto", // "auto" | "bridge" | "direct"
-  providerOrder: "mistral_gemini_groq",
+  providerChain: DEFAULT_PROVIDER_CHAIN,
+  providerOrder: "gemini_groq_lt_mistral",
   bridgePort: 47831,
   geminiApiKey: "",
   model: "gemini-3.5-flash-lite",
@@ -16,15 +20,24 @@ const DEFAULT_SETTINGS = {
   mistralModel: "mistral-small-latest",
   groqApiKey: "",
   groqModel: "openai/gpt-oss-120b",
+  languagetoolEnabled: true,
+  languagetoolUrl: "",
   preserveMarkup: true,
   showFloatingPill: true,
 };
 
-const PROVIDER_SEQUENCES = {
-  mistral_gemini_groq: ["mistral", "gemini", "groq"],
-  gemini_mistral_groq: ["gemini", "mistral", "groq"],
-  groq_gemini_mistral: ["groq", "gemini", "mistral"],
-};
+function normalizeProviderChain(raw) {
+  const out = [];
+  if (Array.isArray(raw)) {
+    for (const id of raw) {
+      if (DEFAULT_PROVIDER_CHAIN.includes(id) && !out.includes(id)) out.push(id);
+    }
+  }
+  for (const id of DEFAULT_PROVIDER_CHAIN) {
+    if (!out.includes(id)) out.push(id);
+  }
+  return out;
+}
 
 const MISTRAL_API_URL = "https://api.mistral.ai/v1/chat/completions";
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
@@ -97,6 +110,7 @@ async function getSettings() {
   const stored = await chrome.storage.local.get(DEFAULT_SETTINGS);
   const merged = { ...DEFAULT_SETTINGS, ...stored };
   merged.model = normalizeModelName(merged.model);
+  merged.providerChain = normalizeProviderChain(merged.providerChain);
   return merged;
 }
 
@@ -359,15 +373,195 @@ async function callOpenAiCompatibleJson(
   return JSON.parse(cleanJsonFence(content));
 }
 
+const MAX_PUBLIC_LT_BYTES = 19500;
+
+function collectProtectedRanges(text) {
+  const re =
+    /```[\s\S]*?```|`[^`\n]+`|\$\$[\s\S]*?\$\$|\$[^$\n]+\$|<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^<>]*)?\/?>|\\[a-zA-Z]+(?:\{[^}]*\})*|https?:\/\/\S+|[\w.+-]+@[\w-]+\.[\w.-]+/g;
+  const ranges = [];
+  let match;
+  while ((match = re.exec(text)) !== null) {
+    ranges.push([match.index, match.index + match[0].length]);
+  }
+  return ranges;
+}
+
+function overlapsProtectedRange(start, end, ranges) {
+  return ranges.some(([rStart, rEnd]) => start < rEnd && end > rStart);
+}
+
+function mapLtCategory(rule, mode) {
+  if (rule) {
+    const cat = String(rule.category?.id || "").toUpperCase();
+    const issue = String(rule.issueType || "").toLowerCase();
+    const id = String(rule.id || "").toUpperCase();
+
+    if (id.includes("REPETITION") || cat.includes("REDUNDANCY")) return "répétition";
+    if (cat.includes("STYLE") || issue === "style") return "lourdeur";
+    if (cat.includes("TYPOS") || issue === "misspelling") return "orthographe";
+    if (cat.includes("TYPOGRAPHY") || cat.includes("CASING") || issue === "typographical") {
+      return "typographie";
+    }
+    if (cat.includes("PUNCTUATION")) return "ponctuation";
+    if (cat.includes("GRAMMAR") || issue === "grammar") return "grammaire";
+  }
+  return mode === "style_check" ? "lourdeur" : "autre";
+}
+
+function applyLanguageToolMatches(text, matches, mode, preserveMarkup) {
+  const protectedRanges = preserveMarkup ? collectProtectedRanges(text) : [];
+  const resolved = (Array.isArray(matches) ? matches : [])
+    .filter((m) => {
+      const start = m?.offset;
+      const end = typeof start === "number" && typeof m?.length === "number" ? start + m.length : -1;
+      if (typeof start !== "number" || start < 0 || end <= start || end > text.length) {
+        return false;
+      }
+      if (preserveMarkup && overlapsProtectedRange(start, end, protectedRanges)) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => b.offset - a.offset || b.length - a.length);
+
+  let result = text;
+  const changes = [];
+  let lastStart = Infinity;
+
+  for (const m of resolved) {
+    const start = m.offset;
+    const end = start + m.length;
+    if (end > lastStart) continue;
+
+    const original = text.slice(start, end);
+    const bestReplacement =
+      typeof m.replacements?.[0]?.value === "string" ? m.replacements[0].value.trim() : "";
+    const shortMsg = String(m.shortMessage || m.message || "").trim();
+    const category = mapLtCategory(m.rule, mode);
+
+    if (mode === "strict") {
+      if (bestReplacement && bestReplacement !== original) {
+        result = result.slice(0, start) + bestReplacement + result.slice(end);
+        lastStart = start;
+        changes.push({
+          original,
+          corrected: bestReplacement,
+          category,
+          reason: shortMsg,
+        });
+      }
+    } else if (mode === "style_check") {
+      const suggestion =
+        bestReplacement && bestReplacement !== original ? bestReplacement : shortMsg;
+      if (suggestion) {
+        result = `${result.slice(0, end)} (suggestion : ${suggestion})${result.slice(end)}`;
+        lastStart = start;
+        changes.push({
+          original,
+          corrected: suggestion,
+          category,
+          reason: shortMsg,
+        });
+      }
+    }
+  }
+
+  changes.reverse();
+  return { result_text: result, changes, reformulations: [] };
+}
+
+async function callLanguageToolDirect(settings, request, timeoutMs = 15000) {
+  if (settings.languagetoolEnabled === false) {
+    const wrapped = new Error("LanguageTool est désactivé dans les options.");
+    wrapped.shortReason = "désactivé";
+    throw wrapped;
+  }
+  if (request.mode !== "strict" && request.mode !== "style_check") {
+    const wrapped = new Error("LanguageTool ne prend en charge que la correction stricte et le style.");
+    wrapped.shortReason = "non applicable";
+    throw wrapped;
+  }
+
+  const endpoint = String(settings.languagetoolUrl || "").trim() || DEFAULT_LANGUAGETOOL_URL;
+  const isPublic = endpoint.includes("api.languagetool.org");
+  const byteLength = new TextEncoder().encode(request.text).length;
+  if (isPublic && byteLength > MAX_PUBLIC_LT_BYTES) {
+    const wrapped = new Error(
+      "Texte trop long pour l’API publique gratuite LanguageTool (limite : ~20 Ko). Configurez une clé IA ou un serveur local LanguageTool."
+    );
+    wrapped.shortReason = ">20 Ko";
+    throw wrapped;
+  }
+
+  const form = new URLSearchParams();
+  form.set("text", request.text);
+  form.set("language", "fr");
+  if (request.mode === "style_check") {
+    form.set("level", "picky");
+  }
+
+  let resp;
+  try {
+    resp = await fetchWithTimeout(
+      endpoint,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json",
+        },
+        body: form.toString(),
+      },
+      timeoutMs
+    );
+  } catch (err) {
+    const isTimeout = err?.name === "AbortError";
+    const wrapped = new Error(
+      isTimeout
+        ? `Délai d’attente dépassé (${Math.round(timeoutMs / 1000)} s) vers LanguageTool.`
+        : "Connexion impossible vers LanguageTool. Vérifiez votre connexion ou l’URL du serveur."
+    );
+    wrapped.isTimeout = isTimeout;
+    wrapped.shortReason = isTimeout ? `timeout (${Math.round(timeoutMs / 1000)}s)` : "réseau";
+    throw wrapped;
+  }
+
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    let msg;
+    if (resp.status === 429) {
+      msg =
+        "Limite publique LanguageTool atteinte (20 requêtes/minute). Patientez quelques instants ou ajoutez une clé IA.";
+    } else if (resp.status === 401 || resp.status === 403) {
+      msg = "Accès refusé par le serveur LanguageTool.";
+    } else if (resp.status >= 500) {
+      msg = `Service LanguageTool temporairement indisponible (code ${resp.status}).`;
+    } else {
+      msg = `Erreur LanguageTool (${resp.status}).`;
+    }
+    const wrapped = new Error(msg);
+    wrapped.code = resp.status;
+    wrapped.isTimeout = resp.status === 504;
+    wrapped.shortReason = shortHttpReason(resp.status, "");
+    throw wrapped;
+  }
+
+  const preserveMarkup = request.preserve_markup ?? settings.preserveMarkup !== false;
+  return applyLanguageToolMatches(request.text, data?.matches || [], request.mode, preserveMarkup);
+}
+
 async function callGeminiDirect(settings, request) {
   const geminiKey = (settings.geminiApiKey || "").trim();
   const mistralKey = (settings.mistralApiKey || "").trim();
   const groqKey = (settings.groqApiKey || "").trim();
-  const hasExternalFallback = Boolean(mistralKey || groqKey);
+  const ltAllowed =
+    settings.languagetoolEnabled !== false &&
+    (request.mode === "strict" || request.mode === "style_check");
+  const hasAnyProvider = Boolean(geminiKey || mistralKey || groqKey || ltAllowed);
 
-  if (!geminiKey && !hasExternalFallback) {
+  if (!hasAnyProvider) {
     throw new Error(
-      "Aucune clé API configurée (Gemini, Mistral AI ou Groq). Ouvrez les options de l’extension Plume ou lancez l’app desktop."
+      "Aucun moteur disponible pour ce mode (ajoutez une clé Gemini, Groq ou Mistral AI, ou activez LanguageTool pour la correction stricte/style)."
     );
   }
 
@@ -405,16 +599,20 @@ async function callGeminiDirect(settings, request) {
     attempts,
   });
 
-  const sequence =
-    PROVIDER_SEQUENCES[settings.providerOrder] || PROVIDER_SEQUENCES.mistral_gemini_groq;
-  const activeChain = sequence.filter((id) =>
-    id === "mistral" ? Boolean(mistralKey) : id === "gemini" ? Boolean(geminiKey) : Boolean(groqKey)
-  );
+  const sequence = normalizeProviderChain(settings.providerChain);
+  const activeChain = sequence.filter((id) => {
+    if (id === "gemini") return Boolean(geminiKey);
+    if (id === "groq") return Boolean(groqKey);
+    if (id === "languagetool") return ltAllowed;
+    if (id === "mistral") return Boolean(mistralKey);
+    return false;
+  });
   const failedProviders = [];
 
   for (let pos = 0; pos < activeChain.length; pos++) {
     const providerId = activeChain[pos];
-    const tierLabel = pos === 0 ? "principal" : pos === 1 ? "secours 1" : "secours 2";
+    const tierLabel =
+      pos === 0 ? "principal" : pos === 1 ? "secours 1" : pos === 2 ? "secours 2" : "secours 3";
     const hasMoreProviders = pos + 1 < activeChain.length;
 
     if (providerId === "gemini") {
@@ -636,13 +834,45 @@ async function callGeminiDirect(settings, request) {
       }
       failedProviders.push("Groq");
       if (lastGroqError) errors.push(lastGroqError);
+    } else if (providerId === "languagetool") {
+      const rec = {
+        provider: "LanguageTool",
+        model: "v2/check",
+        tier: tierLabel,
+        attempt: 1,
+        status: "trying",
+        code: null,
+        elapsed_ms: 0,
+        detail: "",
+      };
+      attempts.push(rec);
+      const started = Date.now();
+      try {
+        const parsed = await callLanguageToolDirect(settings, request, 15000);
+        rec.elapsed_ms = Date.now() - started;
+        rec.status = "ok";
+        rec.detail = "OK";
+        if (failedProviders.length > 0) {
+          warnings.push(
+            `${failedProviders.join(" / ")} indisponible(s) : réponse générée via le ${tierLabel} (LanguageTool — v2/check, règles grammaticales).`
+          );
+        }
+        return finalize(parsed, "languagetool:v2/check");
+      } catch (err) {
+        rec.elapsed_ms = Date.now() - started;
+        rec.status = err?.isTimeout ? "timeout" : "error";
+        rec.code = err?.code || null;
+        rec.detail = err?.shortReason || "erreur";
+        failedProviders.push("LanguageTool");
+        errors.push(err?.message || String(err));
+      }
     }
   }
 
   throw new Error(
     errors.length > 0
       ? errors.join(" · ")
-      : "Aucun fournisseur IA n’a pu répondre pour le moment."
+      : "Aucun moteur n’a pu répondre pour le moment."
   );
 }
 

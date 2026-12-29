@@ -19,8 +19,17 @@ use crate::fallback::{
     build_groq_model_chain, call_openai_compatible_json_detailed, short_fallback_reason,
     DecodingProfile, FallbackConfig, FallbackProvider,
 };
+use crate::languagetool::{apply_languagetool_matches, check_languagetool, LanguageToolConfig};
 
-/// Client HTTP asynchrone orchestrant la chaîne Mistral AI / Google Gemini / Groq selon l'ordre configuré.
+enum ChainOutput {
+    JsonText(String),
+    LanguageTool {
+        result_text: String,
+        changes: Vec<CorrectionItem>,
+    },
+}
+
+/// Client HTTP asynchrone orchestrant la chaîne personnalisable (défaut : Gemini → Groq → LanguageTool → Mistral AI).
 #[derive(Clone)]
 pub struct GeminiClient {
     http: Client,
@@ -28,7 +37,9 @@ pub struct GeminiClient {
     default_model: String,
     default_thinking_level: ThinkingLevel,
     provider_order: ProviderOrder,
+    provider_chain: Vec<ProviderId>,
     fallback: FallbackConfig,
+    languagetool: LanguageToolConfig,
 }
 
 #[derive(Debug, Deserialize)]
@@ -91,7 +102,9 @@ impl GeminiClient {
             default_model: normalize_model_name(&default_model.into()),
             default_thinking_level: ThinkingLevel::default(),
             provider_order: ProviderOrder::default(),
+            provider_chain: crate::types::default_provider_chain(),
             fallback: FallbackConfig::default(),
+            languagetool: LanguageToolConfig::default(),
         }
     }
 
@@ -102,11 +115,22 @@ impl GeminiClient {
 
     pub fn with_provider_order(mut self, order: ProviderOrder) -> Self {
         self.provider_order = order;
+        self.provider_chain = order.sequence();
+        self
+    }
+
+    pub fn with_provider_chain(mut self, chain: Vec<ProviderId>) -> Self {
+        self.provider_chain = crate::types::normalize_provider_chain(&chain);
         self
     }
 
     pub fn with_fallback(mut self, fallback: FallbackConfig) -> Self {
         self.fallback = fallback;
+        self
+    }
+
+    pub fn with_languagetool(mut self, lt: LanguageToolConfig) -> Self {
+        self.languagetool = lt;
         self
     }
 
@@ -116,6 +140,15 @@ impl GeminiClient {
 
     pub fn has_any_api_key(&self) -> bool {
         !self.api_key.is_empty() || self.fallback.has_any()
+    }
+
+    pub fn can_handle_mode(&self, mode: crate::types::TaskMode) -> bool {
+        self.has_any_api_key()
+            || (self.languagetool.enabled
+                && matches!(
+                    mode,
+                    crate::types::TaskMode::Strict | crate::types::TaskMode::StyleCheck
+                ))
     }
 
     /// Exécute une correction, vérification de style ou reformulation via Gemini (ou secours Mistral / Groq).
@@ -135,7 +168,7 @@ impl GeminiClient {
         if req.text.trim().is_empty() {
             return Err(PlumeError::EmptyInput);
         }
-        if !self.has_any_api_key() {
+        if !self.can_handle_mode(req.mode) {
             return Err(PlumeError::MissingApiKey);
         }
 
@@ -168,36 +201,57 @@ impl GeminiClient {
             crate::types::TaskMode::Reformulate => DecodingProfile::Balanced,
         };
 
-        let (provider_label, model_text, fallback_warning, attempts) = self
-            .execute_provider_chain(
+        let lt_ctx = if matches!(
+            req.mode,
+            crate::types::TaskMode::Strict | crate::types::TaskMode::StyleCheck
+        ) {
+            Some((req.text.as_str(), req.mode, req.preserve_markup))
+        } else {
+            None
+        };
+
+        let (provider_label, chain_out, fallback_warning, attempts) = self
+            .execute_provider_chain_with_order(
+                &self.provider_chain,
                 &model,
                 thinking_level,
                 &system_instruction,
                 &response_schema,
                 &user_prompt,
                 profile,
+                lt_ctx,
                 &mut on_trace,
             )
             .await?;
 
-        let mut payload = parse_model_payload(&model_text)?;
-        if effective_markup != crate::types::MarkupFormat::Html {
-            payload.result_text = crate::lexicon::decode_html_entities(&payload.result_text);
-            for ch in &mut payload.changes {
-                ch.original = crate::lexicon::decode_html_entities(&ch.original);
-                ch.corrected = crate::lexicon::decode_html_entities(&ch.corrected);
-                ch.reason = crate::lexicon::decode_html_entities(&ch.reason);
+        let (result_text, changes, reformulations) = match chain_out {
+            ChainOutput::LanguageTool {
+                result_text,
+                changes,
+            } => (result_text, changes, Vec::new()),
+            ChainOutput::JsonText(model_text) => {
+                let mut payload = parse_model_payload(&model_text)?;
+                if effective_markup != crate::types::MarkupFormat::Html {
+                    payload.result_text =
+                        crate::lexicon::decode_html_entities(&payload.result_text);
+                    for ch in &mut payload.changes {
+                        ch.original = crate::lexicon::decode_html_entities(&ch.original);
+                        ch.corrected = crate::lexicon::decode_html_entities(&ch.corrected);
+                        ch.reason = crate::lexicon::decode_html_entities(&ch.reason);
+                    }
+                    for rf in &mut payload.reformulations {
+                        rf.label = crate::lexicon::decode_html_entities(&rf.label);
+                        rf.text = crate::lexicon::decode_html_entities(&rf.text);
+                        rf.summary = crate::lexicon::decode_html_entities(&rf.summary);
+                    }
+                }
+                let result_text = if payload.result_text.is_empty() {
+                    req.text.clone()
+                } else {
+                    payload.result_text
+                };
+                (result_text, payload.changes, payload.reformulations)
             }
-            for rf in &mut payload.reformulations {
-                rf.label = crate::lexicon::decode_html_entities(&rf.label);
-                rf.text = crate::lexicon::decode_html_entities(&rf.text);
-                rf.summary = crate::lexicon::decode_html_entities(&rf.summary);
-            }
-        }
-        let result_text = if payload.result_text.is_empty() {
-            req.text.clone()
-        } else {
-            payload.result_text
         };
 
         let mut warnings = if req.preserve_markup {
@@ -216,8 +270,8 @@ impl GeminiClient {
             detected_markup: effective_markup,
             original_text: req.text.clone(),
             result_text,
-            changes: payload.changes,
-            reformulations: payload.reformulations,
+            changes,
+            reformulations,
             diff,
             warnings,
             provider: provider_label,
@@ -265,17 +319,27 @@ impl GeminiClient {
             word
         );
 
-        let (provider_label, model_text, fallback_warning, attempts) = self
-            .execute_provider_chain(
+        let (provider_label, chain_out, fallback_warning, attempts) = self
+            .execute_provider_chain_with_order(
+                &self.provider_chain,
                 &model,
                 self.default_thinking_level,
                 &system_instruction,
                 &response_schema,
                 &user_prompt,
                 DecodingProfile::Balanced,
+                None,
                 &mut on_trace,
             )
             .await?;
+        let model_text = match chain_out {
+            ChainOutput::JsonText(s) => s,
+            ChainOutput::LanguageTool { .. } => {
+                return Err(PlumeError::InvalidResponse(
+                    "Réponse inattendue de LanguageTool pour une recherche lexicale.".to_string(),
+                ));
+            }
+        };
 
         #[derive(Debug, Deserialize)]
         struct LexiconPayload {
@@ -371,18 +435,27 @@ impl GeminiClient {
             )
         };
 
-        let (provider_label, model_text, fallback_warning, attempts) = self
+        let (provider_label, chain_out, fallback_warning, attempts) = self
             .execute_provider_chain_with_order(
-                FORGOTTEN_WORD_ORDER,
+                &FORGOTTEN_WORD_ORDER,
                 &model,
                 self.default_thinking_level,
                 &system_instruction,
                 &response_schema,
                 &user_prompt,
                 DecodingProfile::Creative,
+                None,
                 &mut on_trace,
             )
             .await?;
+        let model_text = match chain_out {
+            ChainOutput::JsonText(s) => s,
+            ChainOutput::LanguageTool { .. } => {
+                return Err(PlumeError::InvalidResponse(
+                    "Réponse inattendue de LanguageTool pour Mot oublié.".to_string(),
+                ));
+            }
+        };
 
         let mut data: crate::lexicon::ForgottenWordData = parse_json_payload(&model_text)?;
         if !data.word.trim().is_empty() {
@@ -404,60 +477,34 @@ impl GeminiClient {
         Ok(response)
     }
 
-    /// Exécute la chaîne selon `self.provider_order` (défaut : Mistral AI → Gemini → Groq).
-    /// Tout fournisseur sans clé API renseignée est automatiquement ignoré.
-    #[allow(clippy::too_many_arguments)]
-    async fn execute_provider_chain<F>(
-        &self,
-        requested_model: &str,
-        thinking_level: ThinkingLevel,
-        system_instruction: &str,
-        response_schema: &Value,
-        user_prompt: &str,
-        profile: DecodingProfile,
-        on_trace: &mut F,
-    ) -> Result<(String, String, Option<String>, Vec<ProviderAttempt>), PlumeError>
-    where
-        F: FnMut(&[ProviderAttempt]) + Send,
-    {
-        self.execute_provider_chain_with_order(
-            self.provider_order.sequence(),
-            requested_model,
-            thinking_level,
-            system_instruction,
-            response_schema,
-            user_prompt,
-            profile,
-            on_trace,
-        )
-        .await
-    }
-
     #[allow(clippy::too_many_arguments)]
     async fn execute_provider_chain_with_order<F>(
         &self,
-        order: [ProviderId; 3],
+        order: &[ProviderId],
         requested_model: &str,
         thinking_level: ThinkingLevel,
         system_instruction: &str,
         response_schema: &Value,
         user_prompt: &str,
         profile: DecodingProfile,
+        lt_ctx: Option<(&str, crate::types::TaskMode, bool)>,
         on_trace: &mut F,
-    ) -> Result<(String, String, Option<String>, Vec<ProviderAttempt>), PlumeError>
+    ) -> Result<(String, ChainOutput, Option<String>, Vec<ProviderAttempt>), PlumeError>
     where
         F: FnMut(&[ProviderAttempt]) + Send,
     {
         let mut errors: Vec<String> = Vec::new();
         let mut attempts: Vec<ProviderAttempt> = Vec::new();
 
-        // Conserve uniquement les fournisseurs disposant d'une clé API configurée.
+        // Conserve uniquement les fournisseurs configurés et compatibles avec la tâche demandée.
         let active_chain: Vec<ProviderId> = order
-            .into_iter()
+            .iter()
+            .copied()
             .filter(|id| match id {
                 ProviderId::Mistral => !self.fallback.mistral_api_key.trim().is_empty(),
                 ProviderId::Gemini => !self.api_key.is_empty(),
                 ProviderId::Groq => !self.fallback.groq_api_key.trim().is_empty(),
+                ProviderId::LanguageTool => self.languagetool.enabled && lt_ctx.is_some(),
             })
             .collect();
 
@@ -471,7 +518,8 @@ impl GeminiClient {
             let tier_label = match pos {
                 0 => "principal",
                 1 => "secours 1",
-                _ => "secours 2",
+                2 => "secours 2",
+                _ => "secours 3",
             };
             let has_more_providers = pos + 1 < active_chain.len();
 
@@ -534,7 +582,7 @@ impl GeminiClient {
                             };
                             return Ok((
                                 format!("gemini:{used_model}"),
-                                model_text,
+                                ChainOutput::JsonText(model_text),
                                 warning,
                                 attempts,
                             ));
@@ -594,7 +642,7 @@ impl GeminiClient {
                             };
                             return Ok((
                                 format!("mistral:{mistral_model}"),
-                                model_text,
+                                ChainOutput::JsonText(model_text),
                                 warning,
                                 attempts,
                             ));
@@ -663,7 +711,7 @@ impl GeminiClient {
                                 };
                                 return Ok((
                                     format!("groq:{groq_model}"),
-                                    model_text,
+                                    ChainOutput::JsonText(model_text),
                                     warning,
                                     attempts,
                                 ));
@@ -694,6 +742,72 @@ impl GeminiClient {
                     failed_providers.push("Groq");
                     if let Some(err) = groq_last {
                         errors.push(err.to_string());
+                    }
+                }
+
+                ProviderId::LanguageTool => {
+                    let Some((raw_text, mode, preserve_markup)) = lt_ctx else {
+                        continue;
+                    };
+                    let idx = attempts.len();
+                    attempts.push(ProviderAttempt {
+                        provider: "LanguageTool".to_string(),
+                        model: "v2/check".to_string(),
+                        tier: tier_label.to_string(),
+                        attempt: 1,
+                        status: "trying".to_string(),
+                        code: None,
+                        elapsed_ms: 0,
+                        detail: String::new(),
+                    });
+                    on_trace(&attempts);
+                    let started = Instant::now();
+
+                    match check_languagetool(&self.http, &self.languagetool, raw_text, mode, 15)
+                        .await
+                    {
+                        Ok(lt_resp) => {
+                            let (result_text, changes) = apply_languagetool_matches(
+                                raw_text,
+                                &lt_resp.matches,
+                                mode,
+                                preserve_markup,
+                            );
+                            attempts[idx].status = "ok".to_string();
+                            attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
+                            attempts[idx].detail = "OK".to_string();
+                            on_trace(&attempts);
+                            let warning = if !failed_providers.is_empty() {
+                                Some(format!(
+                                    "{} indisponible(s) : correction effectuée via le {tier_label} (LanguageTool gratuit).",
+                                    failed_providers.join(" / ")
+                                ))
+                            } else {
+                                None
+                            };
+                            return Ok((
+                                "languagetool:v2".to_string(),
+                                ChainOutput::LanguageTool {
+                                    result_text,
+                                    changes,
+                                },
+                                warning,
+                                attempts,
+                            ));
+                        }
+                        Err(call_err) => {
+                            attempts[idx].status = if call_err.is_timeout {
+                                "timeout".to_string()
+                            } else {
+                                "error".to_string()
+                            };
+                            attempts[idx].code = call_err.code;
+                            attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
+                            attempts[idx].detail = call_err.short_reason.clone();
+                            on_trace(&attempts);
+                            failed_providers.push("LanguageTool");
+                            errors.push(call_err.error.to_string());
+                        }
                     }
                 }
             }

@@ -10,7 +10,7 @@ use plume_core::{
     app_info, check_for_updates, load_config, process_local_typography, save_config, serve_bridge,
     AppInfo, FallbackConfig, ForgottenWordRequest, ForgottenWordResponse, GeminiClient,
     LexiconRequest, LexiconResponse, MarkupFormat, PlumeConfig, ProcessRequest, ProcessResponse,
-    ProviderOrder, ThinkingLevel, UpdateInfo,
+    ProviderId, ProviderOrder, ThinkingLevel, UpdateInfo,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -27,6 +27,7 @@ struct AppState {
 
 #[derive(Serialize)]
 struct ConfigSummary {
+    provider_chain: Vec<ProviderId>,
     provider_order: ProviderOrder,
     has_api_key: bool,
     api_key_masked: String,
@@ -38,6 +39,8 @@ struct ConfigSummary {
     has_groq_key: bool,
     groq_key_masked: String,
     groq_model: String,
+    languagetool_enabled: bool,
+    languagetool_url: String,
     shortcut: String,
     shortcut_style: String,
     shortcut_reformulate: String,
@@ -66,6 +69,7 @@ fn mask_key(key: &str) -> String {
 
 fn to_summary(cfg: &PlumeConfig, autostart_enabled: bool) -> ConfigSummary {
     ConfigSummary {
+        provider_chain: plume_core::normalize_provider_chain(&cfg.provider_chain),
         provider_order: cfg.provider_order,
         has_api_key: !cfg.gemini_api_key.trim().is_empty(),
         api_key_masked: mask_key(&cfg.gemini_api_key),
@@ -77,6 +81,8 @@ fn to_summary(cfg: &PlumeConfig, autostart_enabled: bool) -> ConfigSummary {
         has_groq_key: !cfg.groq_api_key.trim().is_empty(),
         groq_key_masked: mask_key(&cfg.groq_api_key),
         groq_model: cfg.groq_model.clone(),
+        languagetool_enabled: cfg.languagetool_enabled,
+        languagetool_url: cfg.languagetool_url.clone(),
         shortcut: cfg.shortcut.clone(),
         shortcut_style: cfg.shortcut_style.clone(),
         shortcut_reformulate: cfg.shortcut_reformulate.clone(),
@@ -94,11 +100,18 @@ fn build_client(cfg: &PlumeConfig) -> GeminiClient {
     GeminiClient::new(cfg.gemini_api_key.clone(), cfg.model.clone())
         .with_thinking_level(cfg.thinking_level)
         .with_provider_order(cfg.provider_order)
+        .with_provider_chain(cfg.provider_chain.clone())
         .with_fallback(FallbackConfig {
             mistral_api_key: cfg.mistral_api_key.clone(),
             mistral_model: cfg.mistral_model.clone(),
             groq_api_key: cfg.groq_api_key.clone(),
             groq_model: cfg.groq_model.clone(),
+        })
+        .with_languagetool(plume_core::languagetool::LanguageToolConfig {
+            enabled: cfg.languagetool_enabled,
+            url: cfg.languagetool_url.clone(),
+            username: cfg.languagetool_username.clone(),
+            api_key: cfg.languagetool_api_key.clone(),
         })
 }
 
@@ -145,6 +158,7 @@ fn get_config(app: AppHandle, state: State<'_, AppState>) -> ConfigSummary {
 fn update_config(
     app: AppHandle,
     state: State<'_, AppState>,
+    provider_chain: Option<Vec<ProviderId>>,
     provider_order: Option<ProviderOrder>,
     new_api_key: Option<String>,
     model: Option<String>,
@@ -153,6 +167,8 @@ fn update_config(
     mistral_model: Option<String>,
     new_groq_key: Option<String>,
     groq_model: Option<String>,
+    languagetool_enabled: Option<bool>,
+    languagetool_url: Option<String>,
     shortcut: Option<String>,
     shortcut_style: Option<String>,
     shortcut_reformulate: Option<String>,
@@ -167,8 +183,29 @@ fn update_config(
     let mut shortcuts_changed = false;
     let updated_cfg = {
         let mut cfg = state.config.write().expect("config lock");
-        if let Some(order) = provider_order {
+        if let Some(chain) = provider_chain {
+            cfg.provider_chain = plume_core::normalize_provider_chain(&chain);
+        } else if let Some(order) = provider_order {
             cfg.provider_order = order;
+            cfg.provider_chain = order.sequence();
+        }
+        if let Some(v) = languagetool_enabled {
+            cfg.languagetool_enabled = v;
+        }
+        if let Some(url) = languagetool_url {
+            let trimmed = url.trim();
+            if trimmed.is_empty()
+                || trimmed.starts_with("https://")
+                || trimmed.starts_with("http://127.0.0.1")
+                || trimmed.starts_with("http://localhost")
+            {
+                cfg.languagetool_url = trimmed.to_string();
+            } else {
+                return Err(
+                    "URL LanguageTool invalide (HTTPS ou http://127.0.0.1 / localhost requis)."
+                        .to_string(),
+                );
+            }
         }
         if let Some(key) = new_api_key {
             if !key.trim().is_empty() {
