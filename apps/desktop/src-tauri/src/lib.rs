@@ -8,8 +8,8 @@ use std::sync::{Arc, RwLock};
 
 use plume_core::{
     app_info, check_for_updates, load_config, process_local_typography, save_config, serve_bridge,
-    AppInfo, GeminiClient, LexiconRequest, LexiconResponse, MarkupFormat, PlumeConfig,
-    ProcessRequest, ProcessResponse, ThinkingLevel, UpdateInfo,
+    AppInfo, FallbackConfig, GeminiClient, LexiconRequest, LexiconResponse, MarkupFormat,
+    PlumeConfig, ProcessRequest, ProcessResponse, ThinkingLevel, UpdateInfo,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -30,6 +30,12 @@ struct ConfigSummary {
     api_key_masked: String,
     model: String,
     thinking_level: ThinkingLevel,
+    has_mistral_key: bool,
+    mistral_key_masked: String,
+    mistral_model: String,
+    has_groq_key: bool,
+    groq_key_masked: String,
+    groq_model: String,
     shortcut: String,
     shortcut_style: String,
     shortcut_reformulate: String,
@@ -62,6 +68,12 @@ fn to_summary(cfg: &PlumeConfig, autostart_enabled: bool) -> ConfigSummary {
         api_key_masked: mask_key(&cfg.gemini_api_key),
         model: cfg.model.clone(),
         thinking_level: cfg.thinking_level,
+        has_mistral_key: !cfg.mistral_api_key.trim().is_empty(),
+        mistral_key_masked: mask_key(&cfg.mistral_api_key),
+        mistral_model: cfg.mistral_model.clone(),
+        has_groq_key: !cfg.groq_api_key.trim().is_empty(),
+        groq_key_masked: mask_key(&cfg.groq_api_key),
+        groq_model: cfg.groq_model.clone(),
         shortcut: cfg.shortcut.clone(),
         shortcut_style: cfg.shortcut_style.clone(),
         shortcut_reformulate: cfg.shortcut_reformulate.clone(),
@@ -73,6 +85,17 @@ fn to_summary(cfg: &PlumeConfig, autostart_enabled: bool) -> ConfigSummary {
         launch_at_startup: autostart_enabled,
         auto_check_updates: cfg.auto_check_updates,
     }
+}
+
+fn build_client(cfg: &PlumeConfig) -> GeminiClient {
+    GeminiClient::new(cfg.gemini_api_key.clone(), cfg.model.clone())
+        .with_thinking_level(cfg.thinking_level)
+        .with_fallback(FallbackConfig {
+            mistral_api_key: cfg.mistral_api_key.clone(),
+            mistral_model: cfg.mistral_model.clone(),
+            groq_api_key: cfg.groq_api_key.clone(),
+            groq_model: cfg.groq_model.clone(),
+        })
 }
 
 fn register_all_shortcuts(app: &AppHandle, state: &AppState, cfg: &PlumeConfig) {
@@ -121,6 +144,10 @@ fn update_config(
     new_api_key: Option<String>,
     model: Option<String>,
     thinking_level: Option<ThinkingLevel>,
+    new_mistral_key: Option<String>,
+    mistral_model: Option<String>,
+    new_groq_key: Option<String>,
+    groq_model: Option<String>,
     shortcut: Option<String>,
     shortcut_style: Option<String>,
     shortcut_reformulate: Option<String>,
@@ -147,6 +174,32 @@ fn update_config(
         }
         if let Some(level) = thinking_level {
             cfg.thinking_level = level;
+        }
+        if let Some(key) = new_mistral_key {
+            if !key.trim().is_empty() {
+                cfg.mistral_api_key = key.trim().to_string();
+            }
+        }
+        if let Some(m) = mistral_model {
+            let trimmed = m.trim();
+            cfg.mistral_model = if trimmed.is_empty() {
+                plume_core::DEFAULT_MISTRAL_MODEL.to_string()
+            } else {
+                trimmed.to_string()
+            };
+        }
+        if let Some(key) = new_groq_key {
+            if !key.trim().is_empty() {
+                cfg.groq_api_key = key.trim().to_string();
+            }
+        }
+        if let Some(m) = groq_model {
+            let trimmed = m.trim();
+            cfg.groq_model = if trimmed.is_empty() {
+                plume_core::DEFAULT_GROQ_MODEL.to_string()
+            } else {
+                trimmed.to_string()
+            };
         }
         if let Some(s) = shortcut {
             if !s.trim().is_empty() && cfg.shortcut != s.trim() {
@@ -239,8 +292,7 @@ async fn process_text(
     request: ProcessRequest,
 ) -> Result<ProcessResponse, String> {
     let cfg = state.config.read().expect("config lock").clone();
-    let client = GeminiClient::new(cfg.gemini_api_key, cfg.model)
-        .with_thinking_level(cfg.thinking_level);
+    let client = build_client(&cfg);
     client.process(&request).await.map_err(|e| e.to_string())
 }
 
@@ -250,8 +302,7 @@ async fn lookup_lexicon(
     request: LexiconRequest,
 ) -> Result<LexiconResponse, String> {
     let cfg = state.config.read().expect("config lock").clone();
-    let client = GeminiClient::new(cfg.gemini_api_key, cfg.model)
-        .with_thinking_level(cfg.thinking_level);
+    let client = build_client(&cfg);
     client
         .lookup_lexicon(&request)
         .await

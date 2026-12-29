@@ -1,9 +1,9 @@
 # Plume — Correcteur & reformulation française
 
-**Version :** `v0.2.9` · **Date de version :** `2026-12-29`  
+**Version :** `v0.3.0` · **Date de version :** `2026-12-29`  
 **Auteur :** Philippe BAQUE - philippe@baque.fr
 
-Application de bureau (**Rust + Tauri 2**, présente dans le **Dock et la barre des menus macOS**, ainsi que dans la **zone de notification Windows**) accompagnée d'une **extension Chrome (Manifest V3)** pour corriger l'orthographe, la grammaire, la conjugaison, la ponctuation et la typographie française, et proposer des reformulations ciblées via **Google Gemini**.
+Application de bureau (**Rust + Tauri 2**, présente dans le **Dock et la barre des menus macOS**, ainsi que dans la **zone de notification Windows**) accompagnée d'une **extension Chrome (Manifest V3)** pour corriger l'orthographe, la grammaire, la conjugaison, la ponctuation et la typographie française, et proposer des reformulations ciblées via **Google Gemini**, avec une **chaîne de secours automatique à 2 niveaux (Mistral AI → Groq)** pour réduire la latence et contourner les surcharges (`503`).
 
 ## But de l'application
 
@@ -14,21 +14,40 @@ Le but de **Plume** est d'offrir un **assistant de relecture et d'amélioration 
 - **Respecte votre style :** contrairement à un chatbot classique qui réécrit vos phrases « à sa sauce », Plume applique des consignes strictes de correcteur professionnel, liste chaque modification et montre un *diff* mot-à-mot.
 - **Protège vos documents techniques :** préserve intact le balisage **Markdown**, **LaTeX** et **HTML** en ne corrigeant que le texte visible.
 - **Outil de langue tout-en-un :** combine correction, détection de lourdeurs, reformulation ciblée, **dictionnaire structuré** (style Larousse / Le Robert avec liens vers les sources), **conjugaison complète avec explication de l'usage des temps en français**, **synonymes**, **antonymes** et **étymologie** (uniquement quand elle éclaire le sens ou l'orthographe).
-- **Rapide et résilient :** seul le ton **Plus clair** est activé par défaut pour des réponses plus rapides (les 5 autres tons s'activent en un clic), la typographie française de base fonctionne **hors-ligne**, et en cas de surcharge temporaire (`503`), Plume **relance automatiquement** puis bascule vers un autre modèle standard disponible (sans jamais passer sur un modèle payant).
-- **Respectueux de la vie privée :** votre clé API Gemini reste stockée localement (`0600` sous Unix) et aucun serveur tiers n'est interposé.
+- **Rapide et résilient (v0.3.0) :** seul le ton **Plus clair** est activé par défaut pour des réponses plus rapides (les 5 autres tons s'activent en un clic), la typographie française de base fonctionne **hors-ligne**, et en cas de surcharge (`503`), Plume **relance rapidement Gemini** puis bascule automatiquement vers **Mistral AI** (`mistral-small-latest`) puis **Groq** (`openai/gpt-oss-120b`).
+- **Respectueux de la vie privée :** vos clés API (Gemini, Mistral AI, Groq) restent stockées localement (`0600` sous Unix) et aucun serveur tiers n'est interposé.
+
+## Chaîne de secours & réduction de latence (`v0.3.0`)
+
+Pour éviter les blocages dus aux pics de charge Gemini (`503 Service Unavailable`), Plume intègre une **chaîne de bascule directe à 2 niveaux** (applicable aussi bien à la correction/reformulation qu'aux outils de langue — Dictionnaire, Conjugaison, Synonymes, Antonymes, Étymologie — et à l'extension Chrome) :
+
+```mermaid
+flowchart LR
+    U["Requête Plume"] --> G["Principal : Google Gemini\n(relance rapide + 1 modèle standard de secours)"]
+    G -- "Surcharge / 429 / 503" --> M["Secours 1 : Mistral AI\n(mistral-small-latest)"]
+    M -- "Indisponible / 402 / 429" --> Q["Secours 2 : Groq\n(openai/gpt-oss-120b)"]
+    G -- "Succès" --> R["Réponse + diff / lexique"]
+    M -- "Succès" --> R2["Réponse + pastille « secours : Mistral AI »"]
+    Q -- "Succès" --> R3["Réponse + pastille « secours : Groq »"]
+```
+
+- **Principal — Google Gemini :** lorsque Mistral ou Groq sont configurés, Plume réduit volontairement le temps d'attente sur Gemini (2 tentatives rapides à 1 s + 1 modèle standard de secours à 600 ms, sans jamais basculer vers `gemini-4-neon`) afin de réduire la latence globale.
+- **Secours 1 — Mistral AI (`mistral-small-latest`) :** préserve une excellente qualité d'orthographe, de grammaire et de typographie française.
+- **Secours 2 — Groq (`openai/gpt-oss-120b`) :** relais quasi instantané si Gemini et Mistral sont tous deux indisponibles ou limités. *(Note décembre 2026 : `llama-3.3-70b-versatile` ayant été retiré des offres gratuites/développeur le 16 août 2026, Plume utilise par défaut le remplaçant officiel **`openai/gpt-oss-120b`**, puis essaie automatiquement `openai/gpt-oss-20b` et `llama-3.3-70b-versatile` pour les comptes Enterprise.)*
+- **Transparence totale :** votre modèle préféré reste intact dans les réglages ; lorsqu'un secours répond, une pastille discrète (`secours : Mistral AI (…)` ou `secours : Groq (…)`) et un bandeau d'information s'affichent au-dessus du résultat.
 
 ## Usage au quotidien
 
 1. **Corriger un texte ou une sélection :** sélectionnez du texte dans une application et utilisez un raccourci global (`⌘/Ctrl + Shift + E`, `Y` ou `R`), ou collez-le dans Plume.
 2. **Menu clic droit (Services macOS) :** dans **Mail**, **Notes**, **Safari** ou toute app macOS, sélectionnez un mot ou une phrase puis faites **Clic droit → Services → Plume — Corriger / Style & lourdeurs / Reformuler / Dictionnaire / Conjugaison / Synonymes / Antonymes / Étymologie**. Plume s'ouvre directement sur l'action demandée sans passer par le presse-papiers. *(Sur Windows, utilisez les raccourcis globaux `Ctrl+Shift+E/Y/R` ou le clic droit de l'extension Chrome/Edge, Windows ne proposant pas d'équivalent système aux Services macOS.)*
 3. **Choisir le bon mode :** *Correction stricte* (nettoyage pur), *Style & lourdeurs* (alertes et alternatives entre parenthèses sans réécrire) ou *Reformuler* (*Plus clair* par défaut, plus 5 registres optionnels).
-4. **Changer de modèle ou de niveau de réflexion :** cliquez directement sur la pastille du modèle affichée en haut du volet résultat (ex. `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-helium`, `gemini-4-neon`) ou ajustez le niveau de réflexion (*Bas / Moyen / Élevé*) dans **Réglages**.
+4. **Changer de modèle ou de niveau de réflexion :** cliquez directement sur la pastille du modèle affichée en haut du volet résultat (ex. `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-helium`, `gemini-4-neon`) ou ajustez le niveau de réflexion (*Bas / Moyen / Élevé*) et les clés de secours dans **Réglages**.
 5. **Consulter les outils de langue :** utilisez la barre colorée placée sous les modes (**Dictionnaire**, **Conjugaison**, **Synonymes**, **Antonymes**, **Étymologie**) pour ouvrir un pop-up dédié (avec liens vers les dictionnaires de référence pour le Dictionnaire et guide **Usage des temps** hors-ligne pour la Conjugaison).
 6. **Appliquer en un clic :** copiez le résultat, remplacez directement votre sélection dans l'application d'origine, ou passez par l'extension Chrome (`Alt + Shift + P / Y / R` ou clic droit).
 
 ## Modes de relecture intégrés
 
-Les instructions Gemini reproduisent fidèlement trois pratiques dédiées à une relecture propre sans réécriture intempestive :
+Les instructions reproduisent fidèlement trois pratiques dédiées à une relecture propre sans réécriture intempestive :
 
 - **Correction stricte (façon correcteur)**
   > « Corrige uniquement l'orthographe, la grammaire, la conjugaison et la typographie française (espaces insécables, guillemets, majuscules) sans modifier mon style ni la structure de mes phrases. Liste ensuite les corrections effectuées. »
@@ -70,33 +89,34 @@ Les instructions Gemini reproduisent fidèlement trois pratiques dédiées à un
 
 ```text
 .
-├── Cargo.toml                         # Workspace Rust v0.2.9 (default-members = plume-core)
+├── Cargo.toml                         # Workspace Rust v0.3.0 (default-members = plume-core)
 ├── crates/
-│   └── plume-core/                    # Moteur Rust pur : prompts, Gemini, balisage, typo FR, lexique, diff, updater, pont HTTP
+│   └── plume-core/                    # Moteur Rust pur : prompts, Gemini, secours Mistral/Groq, balisage, typo FR, lexique, diff, updater, pont HTTP
 │       └── src/
 │           ├── config.rs              # Lecture/écriture sécurisée (0600 Unix) de la configuration
 │           ├── diff.rs                # Diff mot-à-mot (similar)
-│           ├── gemini.rs              # Client REST Gemini (JSON structuré + header x-goog-api-key + thinkingLevel)
-│           ├── lexicon.rs             # Prompts & schémas JSON : conjugaison, synonymes, antonymes, étymologie
+│           ├── fallback.rs            # Client JSON compatible OpenAI pour Mistral AI & Groq (chaîne de secours)
+│           ├── gemini.rs              # Orchestrateur principal (Gemini → Mistral AI → Groq) & retry rapide
+│           ├── lexicon.rs             # Prompts & schémas JSON : dictionnaire, conjugaison, synonymes, antonymes, étymologie
 │           ├── lib.rs                 # Exports publics + tests unitaires
 │           ├── markup.rs              # Détection & vérification d'intégrité Markdown / LaTeX / HTML
-│           ├── prompts.rs             # Prompts français exacts & schémas JSON Gemini (6 tons)
+│           ├── prompts.rs             # Prompts français exacts & schémas JSON (6 tons)
 │           ├── server.rs              # Pont local optionnel 127.0.0.1:47831 pour l'extension Chrome
 │           ├── typography.rs          # Règles déterministes de typographie française
 │           ├── types.rs               # Types partagés serde
 │           └── updater.rs             # Métadonnées (version, date, auteur) & vérification GitHub Releases
 ├── apps/
-│   ├── desktop/                       # Application Tauri 2 (macOS menu bar + Windows system tray)
+│   ├── desktop/                       # Application Tauri 2 (macOS Dock + menu bar + Services, Windows system tray)
 │   │   ├── ui/                        # Interface éditoriale isolée (index.html, styles.css, app.js)
-│   │   └── src-tauri/                 # Rust Tauri (tray.rs, selection.rs, lib.rs, Info.plist, icons/)
+│   │   └── src-tauri/                 # Rust/ObjC Tauri (tray.rs, selection.rs, macos_services.{m,rs}, lib.rs, Info.plist)
 │   └── extension/                     # Extension Chrome Manifest V3
 │       ├── manifest.json
-│       ├── background.js              # Menu contextuel, raccourcis Alt+Shift+P/Y/R, routage pont/Gemini
+│       ├── background.js              # Menu contextuel, raccourcis Alt+Shift+P/Y/R, routage pont / Gemini / Mistral / Groq
 │       ├── content.js                 # Bouton flottant & fenêtre intégrée isolée en Shadow DOM
 │       ├── popup.{html,css,js}        # Popup rapide depuis la barre d'outils Chrome
-│       ├── options.{html,js}          # Réglages, aide, version et auteur
+│       ├── options.{html,js}          # Réglages (clés Gemini/Mistral/Groq), aide, version et auteur
 │       └── prompts.js                 # Prompts synchronisés (6 tons) + typographie locale protégée
-└── .github/workflows/ci.yml           # Tests Rust, paquet extension et builds macOS (.dmg) / Windows (.msi/.exe)
+└── .github/workflows/ci.yml           # Tests Rust, paquet extension et builds macOS (.dmg universel) / Windows (.msi/.exe)
 ```
 
 ## Démarrage rapide
@@ -118,13 +138,29 @@ cargo tauri build   # Installateur natif (.dmg / .app sur macOS, .msi / .exe sur
 
 - **macOS** : l'application apparaît dans le **Dock** et reste accessible depuis la **barre des menus** (icône monochrome template). Cliquer sur l'icône du Dock rouvre la fenêtre principale si elle était masquée. Pour la capture et le remplacement automatique dans les autres apps, autorisez Plume dans *Réglages Système → Confidentialité et sécurité → Accessibilité*.
 - **Windows** : l'application vit dans la **zone de notification** (system tray) avec menu contextuel complet.
-- **Clé API Gemini** :
-  1. Rendez-vous sur https://aistudio.google.com/apikey et connectez-vous avec votre compte Google.
-  2. Cliquez sur **Create API key** (une offre gratuite est disponible).
-  3. Copiez la clé générée (`AIza…`).
-  4. Renseignez-la dans le tiroir **Réglages** de Plume (stockée localement avec permissions `0600` sous Unix) ou via la variable d'environnement `GEMINI_API_KEY`.
 
-### 3. Installer l'extension Chrome (Manifest V3)
+### 3. Obtenir les clés API (Gemini, Mistral AI et Groq)
+
+Toutes les clés sont stockées **localement** dans votre fichier de configuration (`0600` sous Unix) et peuvent aussi être fournies via variables d'environnement.
+
+#### Principal — Google Gemini (`GEMINI_API_KEY`)
+1. Rendez-vous sur https://aistudio.google.com/apikey et connectez-vous avec votre compte Google.
+2. Cliquez sur **Create API key** (offre gratuite disponible).
+3. Copiez la clé générée (`AIza…`) et collez-la dans **Réglages → Clé API Gemini**.
+
+#### Secours 1 — Mistral AI (`MISTRAL_API_KEY`, optionnel)
+1. Créez un compte ou connectez-vous sur https://console.mistral.ai/.
+2. Allez dans **API Keys** (https://console.mistral.ai/api-keys) puis cliquez sur **Create new key**.
+3. Copiez la clé (elle n'est affichée qu'une seule fois) et collez-la dans **Réglages → Secours 1 — Clé API Mistral AI** (modèle par défaut : `mistral-small-latest`).
+4. **Important (facturation) :** la création du compte et de la clé est gratuite, mais **les appels API exigent d'activer la facturation** dans *Admin Panel → Billing* (mode *pay-as-you-go* ou crédits prépayés), sinon l'API renvoie une erreur `402`.
+
+#### Secours 2 — Groq (`GROQ_API_KEY`, optionnel)
+1. Rendez-vous sur https://console.groq.com/keys (**Groq** avec un **Q** — service d'inférence ultra rapide, distinct de Grok de xAI).
+2. Connectez-vous (compte Google ou e-mail) puis cliquez sur **Create API Key**.
+3. Copiez la clé générée (`gsk_…`) et collez-la dans **Réglages → Secours 2 — Clé API Groq**. L'offre gratuite fonctionne **sans carte bancaire**.
+4. **Modèle utilisé :** `llama-3.3-70b-versatile` ayant été déprécié pour les offres gratuites/développeur le 16 août 2026, Plume utilise par défaut **`openai/gpt-oss-120b`** (remplaçant officiel à ~500 jetons/s). Si vous utilisez un compte Enterprise ou un autre identifiant actif, vous pouvez modifier le champ *Modèle Groq* (Plume bascule automatiquement sur `openai/gpt-oss-20b` puis `llama-3.3-70b-versatile` si nécessaire).
+
+### 4. Installer l'extension Chrome (Manifest V3)
 
 1. Ouvrez `chrome://extensions/`.
 2. Activez le **Mode développeur** (en haut à droite).
@@ -135,7 +171,7 @@ cargo tauri build   # Installateur natif (.dmg / .app sur macOS, .msi / .exe sur
 
 - Aucune clé API n'est codée en dur ni versionnée.
 - Le pont local destiné à l'extension Chrome écoute exclusivement sur `127.0.0.1` (boucle locale).
-- La clé API Gemini est transmise via l'en-tête HTTP `x-goog-api-key` plutôt que dans l'URL.
+- Les clés API sont transmises uniquement via les en-têtes HTTP (`x-goog-api-key` pour Gemini, `Authorization: Bearer` pour Mistral AI et Groq), jamais dans l'URL.
 
 ## Licence
 

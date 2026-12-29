@@ -11,9 +11,21 @@ const DEFAULT_SETTINGS = {
   geminiApiKey: "",
   model: "gemini-3.5-flash-lite",
   thinkingLevel: "low",
+  mistralApiKey: "",
+  mistralModel: "mistral-small-latest",
+  groqApiKey: "",
+  groqModel: "openai/gpt-oss-120b",
   preserveMarkup: true,
   showFloatingPill: true,
 };
+
+const MISTRAL_API_URL = "https://api.mistral.ai/v1/chat/completions";
+const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
+const GROQ_MODEL_FALLBACKS = [
+  "openai/gpt-oss-120b",
+  "openai/gpt-oss-20b",
+  "llama-3.3-70b-versatile",
+];
 
 function normalizeModelName(name) {
   const stripped = String(name || "").trim().replace(/^models\//, "");
@@ -177,14 +189,121 @@ async function callDesktopBridge(settings, request) {
   }
 }
 
+function normalizeSchemaTypes(schema) {
+  if (Array.isArray(schema)) return schema.map(normalizeSchemaTypes);
+  if (schema && typeof schema === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(schema)) {
+      if (k === "type" && typeof v === "string") {
+        out[k] = v.toLowerCase();
+      } else {
+        out[k] = normalizeSchemaTypes(v);
+      }
+    }
+    return out;
+  }
+  return schema;
+}
+
+function buildGroqModelChain(configured) {
+  const chain = [];
+  const trimmed = String(configured || "").trim();
+  if (trimmed) chain.push(trimmed);
+  for (const candidate of GROQ_MODEL_FALLBACKS) {
+    if (!chain.includes(candidate)) chain.push(candidate);
+  }
+  return chain;
+}
+
+function formatFallbackError(label, status, apiMsg, model) {
+  const lower = String(apiMsg || "").toLowerCase();
+  if (status === 401) {
+    return `Clé API ${label} invalide ou non reconnue. Vérifiez-la dans les options de l’extension Plume.`;
+  }
+  if (status === 402) {
+    return `Crédits API ${label} épuisés ou facturation non activée (erreur 402). Activez le pay-as-you-go sur la console ${label} ou utilisez Groq / Gemini.`;
+  }
+  if (status === 403) {
+    return `Clé API ${label} refusée ou accès insuffisant pour le modèle (${model}).`;
+  }
+  if (status === 404) {
+    return `Modèle ${label} (${model}) introuvable ou retiré. Vérifiez le nom du modèle dans les options.`;
+  }
+  if (status === 429) {
+    return `Quota ${label} atteint momentanément (${model}). Patientez quelques instants.`;
+  }
+  if ([500, 502, 503, 504].includes(status)) {
+    return `Le service ${label} (${model}) est temporairement surchargé ou indisponible (code ${status}).`;
+  }
+  if (lower.includes("decommissioned") || lower.includes("deprecated")) {
+    return `Le modèle ${label} (${model}) est déprécié. Sélectionnez un modèle plus récent dans les options.`;
+  }
+  return `Erreur temporaire de ${label} (code ${status}, modèle ${model}).`;
+}
+
+function cleanJsonFence(text) {
+  return String(text || "")
+    .trim()
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/, "")
+    .replace(/```$/, "")
+    .trim();
+}
+
+async function callOpenAiCompatibleJson(endpoint, label, apiKey, model, systemInstruction, responseSchema, userPrompt) {
+  const schemaJson = JSON.stringify(normalizeSchemaTypes(responseSchema));
+  const fullSystem = `${systemInstruction}\n\nRenvoie EXCLUSIVEMENT un objet JSON valide (sans texte ni balise Markdown autour) respectant exactement ce schéma :\n${schemaJson}`;
+
+  let resp;
+  try {
+    resp = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey.trim()}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: fullSystem },
+          { role: "user", content: userPrompt },
+        ],
+        response_format: { type: "json_object" },
+        temperature: 0.2,
+      }),
+    });
+  } catch {
+    throw new Error(`Connexion impossible vers ${label} (${model}). Vérifiez votre connexion Internet.`);
+  }
+
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const apiMsg = data?.error?.message || "";
+    throw new Error(formatFallbackError(label, resp.status, apiMsg, model));
+  }
+
+  const content = data?.choices?.[0]?.message?.content || "";
+  if (!content.trim()) {
+    throw new Error(`Réponse vide reçue de ${label} (${model}).`);
+  }
+  return JSON.parse(cleanJsonFence(content));
+}
+
 async function callGeminiDirect(settings, request) {
-  const apiKey = (settings.geminiApiKey || "").trim();
-  if (!apiKey) {
+  const geminiKey = (settings.geminiApiKey || "").trim();
+  const mistralKey = (settings.mistralApiKey || "").trim();
+  const groqKey = (settings.groqApiKey || "").trim();
+  const hasExternalFallback = Boolean(mistralKey || groqKey);
+
+  if (!geminiKey && !hasExternalFallback) {
     throw new Error(
-      "Aucune clé API Gemini configurée. Ouvrez les options de l'extension Plume ou lancez l'app desktop."
+      "Aucune clé API configurée (Gemini, Mistral AI ou Groq). Ouvrez les options de l’extension Plume ou lancez l’app desktop."
     );
   }
+
   const model = normalizeModelName(settings.model);
+  const mistralModel = (settings.mistralModel || "").trim() || "mistral-small-latest";
+  const groqModel = (settings.groqModel || "").trim() || "openai/gpt-oss-120b";
   const effectiveMarkup =
     request.markup && request.markup !== "auto"
       ? request.markup
@@ -196,123 +315,14 @@ async function callGeminiDirect(settings, request) {
     request.preserve_markup ?? settings.preserveMarkup,
     request.tones || []
   );
+  const responseSchema = buildResponseSchema(request.mode);
+  const userPrompt = `Texte à traiter :\n<<<\n${request.text}\n>>>`;
 
-  const body = {
-    system_instruction: { parts: [{ text: systemInstruction }] },
-    contents: [
-      {
-        role: "user",
-        parts: [{ text: `Texte à traiter :\n<<<\n${request.text}\n>>>` }],
-      },
-    ],
-    generationConfig: {
-      responseMimeType: "application/json",
-      responseSchema: buildResponseSchema(request.mode),
-      thinkingConfig: {
-        thinkingLevel: ["low", "medium", "high"].includes(settings.thinkingLevel)
-          ? settings.thinkingLevel
-          : "low",
-      },
-    },
-  };
-
-  const fallbackModels = [
-    "gemini-3.5-flash-lite",
-    "gemini-3.6-flash",
-    "gemini-3.8-flash",
-    "gemini-helium",
-  ];
-  const chain = [model, ...fallbackModels.filter((m) => m !== model)];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const isRetryable = (status, msg) => {
-    const lower = String(msg || "").toLowerCase();
-    return (
-      [429, 500, 502, 503, 504].includes(status) ||
-      lower.includes("high demand") ||
-      lower.includes("overloaded") ||
-      lower.includes("unavailable") ||
-      lower.includes("resource_exhausted") ||
-      lower.includes("quota") ||
-      lower.includes("rate limit") ||
-      lower.includes("deadline") ||
-      lower.includes("timeout")
-    );
-  };
-  const shouldFallback = (status, msg) => {
-    const lower = String(msg || "").toLowerCase();
-    return isRetryable(status, msg) || status === 404 || lower.includes("no longer available");
-  };
-
-  let raw = null;
-  let usedModel = model;
-  let lastError = null;
-
-  outer: for (let mi = 0; mi < chain.length; mi++) {
-    const candidate = chain[mi];
-    const maxAttempts = mi === 0 ? 3 : 1;
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      if (attempt > 0) await sleep(attempt === 1 ? 2000 : 4000);
-      else if (mi > 0) await sleep(1000);
-
-      let resp;
-      try {
-        resp = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${candidate}:generateContent`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-goog-api-key": apiKey,
-            },
-            body: JSON.stringify(body),
-          }
-        );
-      } catch {
-        lastError = new Error(
-          `Connexion impossible vers Google Gemini (${candidate}). Vérifiez votre connexion Internet.`
-        );
-        if (attempt + 1 < maxAttempts) continue;
-        break;
-      }
-
-      const data = await resp.json().catch(() => ({}));
-      if (resp.ok) {
-        raw = data;
-        usedModel = candidate;
-        break outer;
-      }
-
-      const apiMsg = data?.error?.message || "";
-      const friendly = formatGeminiApiError(resp.status, apiMsg, candidate);
-      lastError = new Error(friendly);
-      if (isRetryable(resp.status, apiMsg) && attempt + 1 < maxAttempts) continue;
-      if (shouldFallback(resp.status, apiMsg)) break;
-      throw lastError;
-    }
-  }
-
-  if (!raw) {
-    throw new Error(
-      `${lastError?.message || formatGeminiApiError(503, "high demand", model)} (Plume a déjà relancé automatiquement et testé les modèles de secours disponibles.)`
-    );
-  }
-
-  const textPart = raw?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-  const cleaned = textPart
-    .trim()
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/, "")
-    .replace(/```$/, "")
-    .trim();
-
-  const parsed = JSON.parse(cleaned);
   const warnings = [];
-  if (usedModel !== model) {
-    warnings.push(
-      `Le modèle choisi (${model}) était temporairement surchargé : la réponse a été générée automatiquement avec ${usedModel}.`
-    );
-  }
-  return {
+  const errors = [];
+
+  const finalize = (parsed, providerId) => ({
     mode: request.mode,
     detected_markup: effectiveMarkup,
     original_text: request.text,
@@ -320,8 +330,163 @@ async function callGeminiDirect(settings, request) {
     changes: parsed.changes || [],
     reformulations: parsed.reformulations || [],
     warnings,
-    provider: `gemini:${usedModel}`,
-  };
+    provider: providerId,
+  });
+
+  // Niveau 0 : Google Gemini (principal)
+  if (geminiKey) {
+    const body = {
+      system_instruction: { parts: [{ text: systemInstruction }] },
+      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema,
+        thinkingConfig: {
+          thinkingLevel: ["low", "medium", "high"].includes(settings.thinkingLevel)
+            ? settings.thinkingLevel
+            : "low",
+        },
+      },
+    };
+
+    const fallbackModels = [
+      "gemini-3.5-flash-lite",
+      "gemini-3.6-flash",
+      "gemini-3.8-flash",
+      "gemini-helium",
+    ];
+    const fullChain = [model, ...fallbackModels.filter((m) => m !== model)];
+    // Fail fast toward Mistral/Groq when external fallbacks are configured.
+    const chain = hasExternalFallback ? fullChain.slice(0, 2) : fullChain;
+
+    const isRetryable = (status, msg) => {
+      const lower = String(msg || "").toLowerCase();
+      return (
+        [429, 500, 502, 503, 504].includes(status) ||
+        lower.includes("high demand") ||
+        lower.includes("overloaded") ||
+        lower.includes("unavailable") ||
+        lower.includes("resource_exhausted") ||
+        lower.includes("quota") ||
+        lower.includes("rate limit") ||
+        lower.includes("deadline") ||
+        lower.includes("timeout")
+      );
+    };
+    const shouldFallback = (status, msg) => {
+      const lower = String(msg || "").toLowerCase();
+      return isRetryable(status, msg) || status === 404 || lower.includes("no longer available");
+    };
+
+    let lastGeminiError = null;
+    for (let mi = 0; mi < chain.length; mi++) {
+      const candidate = chain[mi];
+      const maxAttempts = mi === 0 ? (hasExternalFallback ? 2 : 3) : 1;
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        if (attempt > 0) await sleep(hasExternalFallback ? 1000 : attempt === 1 ? 2000 : 4000);
+        else if (mi > 0) await sleep(hasExternalFallback ? 600 : 1000);
+
+        let resp;
+        try {
+          resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${candidate}:generateContent`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": geminiKey,
+              },
+              body: JSON.stringify(body),
+            }
+          );
+        } catch {
+          lastGeminiError = new Error(
+            `Connexion impossible vers Google Gemini (${candidate}). Vérifiez votre connexion Internet.`
+          );
+          if (attempt + 1 < maxAttempts) continue;
+          break;
+        }
+
+        const data = await resp.json().catch(() => ({}));
+        if (resp.ok) {
+          const textPart = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+          const parsed = JSON.parse(cleanJsonFence(textPart));
+          if (candidate !== model) {
+            warnings.push(
+              `Le modèle choisi (${model}) était temporairement surchargé : réponse générée automatiquement avec ${candidate}.`
+            );
+          }
+          return finalize(parsed, `gemini:${candidate}`);
+        }
+
+        const apiMsg = data?.error?.message || "";
+        lastGeminiError = new Error(formatGeminiApiError(resp.status, apiMsg, candidate));
+        if (isRetryable(resp.status, apiMsg) && attempt + 1 < maxAttempts) continue;
+        if (shouldFallback(resp.status, apiMsg)) break;
+        if (!hasExternalFallback) throw lastGeminiError;
+        mi = chain.length;
+        break;
+      }
+    }
+    if (lastGeminiError) errors.push(lastGeminiError.message);
+  }
+
+  // Niveau 1 : Mistral AI (qualité française élevée)
+  if (mistralKey) {
+    try {
+      const parsed = await callOpenAiCompatibleJson(
+        MISTRAL_API_URL,
+        "Mistral AI",
+        mistralKey,
+        mistralModel,
+        systemInstruction,
+        responseSchema,
+        userPrompt
+      );
+      if (geminiKey) {
+        warnings.push(
+          `Gemini était temporairement indisponible : relais automatique assuré par Mistral AI (${mistralModel}).`
+        );
+      }
+      return finalize(parsed, `mistral:${mistralModel}`);
+    } catch (err) {
+      errors.push(err?.message || String(err));
+    }
+  }
+
+  // Niveau 2 : Groq (ultra rapide)
+  if (groqKey) {
+    const groqChain = buildGroqModelChain(groqModel);
+    let lastGroqError = null;
+    for (const candidate of groqChain) {
+      try {
+        const parsed = await callOpenAiCompatibleJson(
+          GROQ_API_URL,
+          "Groq",
+          groqKey,
+          candidate,
+          systemInstruction,
+          responseSchema,
+          userPrompt
+        );
+        if (geminiKey || mistralKey) {
+          warnings.push(
+            `Gemini/Mistral indisponibles : relais ultra rapide assuré par Groq (${candidate}).`
+          );
+        }
+        return finalize(parsed, `groq:${candidate}`);
+      } catch (err) {
+        lastGroqError = err?.message || String(err);
+      }
+    }
+    if (lastGroqError) errors.push(lastGroqError);
+  }
+
+  throw new Error(
+    errors.length > 0
+      ? errors.join(" · ")
+      : "Aucun fournisseur IA n’a pu répondre pour le moment."
+  );
 }
 
 async function handleProcessRequest(request) {

@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.2.9",
+    version: "0.3.0",
     release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -94,6 +94,12 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     cfgKeyStatus: document.getElementById("cfg-key-status"),
     cfgModel: document.getElementById("cfg-model"),
     cfgThinkingLevel: document.getElementById("cfg-thinking-level"),
+    cfgMistralKey: document.getElementById("cfg-mistral-key"),
+    cfgMistralStatus: document.getElementById("cfg-mistral-status"),
+    cfgMistralModel: document.getElementById("cfg-mistral-model"),
+    cfgGroqKey: document.getElementById("cfg-groq-key"),
+    cfgGroqStatus: document.getElementById("cfg-groq-status"),
+    cfgGroqModel: document.getElementById("cfg-groq-model"),
     cfgShortcut: document.getElementById("cfg-shortcut"),
     cfgShortcutStyle: document.getElementById("cfg-shortcut-style"),
     cfgShortcutReformulate: document.getElementById("cfg-shortcut-reformulate"),
@@ -323,6 +329,18 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       } else {
         el.providerBadge.classList.add("hidden");
       }
+    } else if (provider.startsWith("mistral:")) {
+      const usedModel = provider.slice("mistral:".length).trim();
+      el.providerBadge.textContent = usedModel
+        ? `secours : Mistral AI (${usedModel})`
+        : "secours : Mistral AI";
+      el.providerBadge.classList.remove("hidden");
+    } else if (provider.startsWith("groq:")) {
+      const usedModel = provider.slice("groq:".length).trim();
+      el.providerBadge.textContent = usedModel
+        ? `secours : Groq (${usedModel})`
+        : "secours : Groq";
+      el.providerBadge.classList.remove("hidden");
     } else if (provider) {
       el.providerBadge.textContent = provider;
       el.providerBadge.classList.remove("hidden");
@@ -751,6 +769,25 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         ? `✓ Clé enregistrée (${cfg.api_key_masked}). Laissez ce champ vide pour la conserver.`
         : "Aucune clé API Gemini configurée pour le moment.";
 
+      if (el.cfgMistralModel) {
+        el.cfgMistralModel.value = cfg.mistral_model || "mistral-small-latest";
+      }
+      if (el.cfgMistralStatus) {
+        el.cfgMistralStatus.classList.toggle("key-ok", Boolean(cfg.has_mistral_key));
+        el.cfgMistralStatus.textContent = cfg.has_mistral_key
+          ? `✓ Clé Mistral enregistrée (${cfg.mistral_key_masked}). Laissez vide pour la conserver.`
+          : "Optionnel : prend le relais si Gemini est surchargé (qualité française élevée).";
+      }
+      if (el.cfgGroqModel) {
+        el.cfgGroqModel.value = cfg.groq_model || "openai/gpt-oss-120b";
+      }
+      if (el.cfgGroqStatus) {
+        el.cfgGroqStatus.classList.toggle("key-ok", Boolean(cfg.has_groq_key));
+        el.cfgGroqStatus.textContent = cfg.has_groq_key
+          ? `✓ Clé Groq enregistrée (${cfg.groq_key_masked}). Laissez vide pour la conserver.`
+          : "Optionnel : relais ultra rapide si Gemini et Mistral sont indisponibles.";
+      }
+
       const scStrict = formatShortcutDisplay(el.cfgShortcut.value);
       el.shortcutHint.textContent = scStrict;
       el.helpScStrict.textContent = scStrict;
@@ -767,6 +804,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     el.settingsSavedMsg.classList.add("hidden");
     el.settingsSavedMsg.classList.remove("is-error");
     el.cfgApiKey.value = "";
+    if (el.cfgMistralKey) el.cfgMistralKey.value = "";
+    if (el.cfgGroqKey) el.cfgGroqKey.value = "";
     loadSettings();
     el.settingsBackdrop.classList.remove("hidden");
     el.settingsBackdrop.setAttribute("aria-hidden", "false");
@@ -891,6 +930,14 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         newApiKey: el.cfgApiKey.value.trim() || null,
         model: el.cfgModel.value,
         thinkingLevel: el.cfgThinkingLevel.value,
+        newMistralKey: el.cfgMistralKey ? el.cfgMistralKey.value.trim() || null : null,
+        mistralModel: el.cfgMistralModel
+          ? el.cfgMistralModel.value.trim() || "mistral-small-latest"
+          : null,
+        newGroqKey: el.cfgGroqKey ? el.cfgGroqKey.value.trim() || null : null,
+        groqModel: el.cfgGroqModel
+          ? el.cfgGroqModel.value.trim() || "openai/gpt-oss-120b"
+          : null,
         shortcut: el.cfgShortcut.value.trim(),
         shortcutStyle: el.cfgShortcutStyle.value.trim(),
         shortcutReformulate: el.cfgShortcutReformulate.value.trim(),
@@ -902,6 +949,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         defaultMarkup: el.selectMarkup.value,
       });
       el.cfgApiKey.value = "";
+      if (el.cfgMistralKey) el.cfgMistralKey.value = "";
+      if (el.cfgGroqKey) el.cfgGroqKey.value = "";
       await loadSettings();
       el.settingsSavedMsg.textContent = "✓ Réglages enregistrés";
       el.settingsSavedMsg.classList.remove("hidden");
@@ -1266,8 +1315,13 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   function renderLexiconResponse(resp) {
     hasLexResult = true;
     lexEl.result.classList.remove("hidden");
-    lexEl.provider.textContent = resp.provider || "";
-    lexEl.provider.classList.remove("hidden");
+    const lexProv = resp.provider || "";
+    lexEl.provider.textContent = lexProv.startsWith("mistral:")
+      ? `secours : Mistral AI (${lexProv.slice("mistral:".length)})`
+      : lexProv.startsWith("groq:")
+      ? `secours : Groq (${lexProv.slice("groq:".length)})`
+      : lexProv;
+    lexEl.provider.classList.toggle("hidden", !lexProv);
     lexEl.error.classList.add("hidden");
 
     if (resp.kind === "dictionary") {

@@ -232,7 +232,7 @@
 
     <!-- Pied de page discret : version, date et auteur -->
     <footer class="app-footer">
-      <span id="footer-version">Plume v0.2.9 · 2026-12-29</span>
+      <span id="footer-version">Plume v0.3.0 · 2026-12-29</span>
       <span class="footer-sep" aria-hidden="true">·</span>
       <span id="footer-author">Philippe BAQUE - philippe@baque.fr</span>
       <button id="btn-footer-updates" class="footer-link" type="button">Vérifier les mises à jour</button>
@@ -278,6 +278,37 @@
             <option value="high">Élevé — Très poussé</option>
           </select>
           <small class="field-hint">Un niveau plus élevé améliore l’analyse fine mais augmente la latence et la consommation de jetons.</small>
+        </div>
+
+        <div class="section-divider">Chaîne de secours (optionnelle)</div>
+
+        <div class="field">
+          <label for="cfg-mistral-key">Secours 1 — Clé API Mistral AI</label>
+          <input id="cfg-mistral-key" type="password" placeholder="Clé Mistral…" autocomplete="off" />
+          <small id="cfg-mistral-status" class="field-hint">Optionnel : prend le relais si Gemini est surchargé (qualité française élevée).</small>
+          <small class="field-hint">
+            <a href="https://console.mistral.ai/api-keys" class="inline-link" data-external-url="https://console.mistral.ai/api-keys">console.mistral.ai/api-keys</a>
+          </small>
+        </div>
+
+        <div class="field">
+          <label for="cfg-mistral-model">Modèle Mistral AI</label>
+          <input id="cfg-mistral-model" type="text" value="mistral-small-latest" />
+        </div>
+
+        <div class="field">
+          <label for="cfg-groq-key">Secours 2 — Clé API Groq</label>
+          <input id="cfg-groq-key" type="password" placeholder="gsk_…" autocomplete="off" />
+          <small id="cfg-groq-status" class="field-hint">Optionnel : relais ultra rapide si Gemini et Mistral sont indisponibles.</small>
+          <small class="field-hint">
+            <a href="https://console.groq.com/keys" class="inline-link" data-external-url="https://console.groq.com/keys">console.groq.com/keys</a>
+          </small>
+        </div>
+
+        <div class="field">
+          <label for="cfg-groq-model">Modèle Groq</label>
+          <input id="cfg-groq-model" type="text" value="openai/gpt-oss-120b" />
+          <small class="field-hint">Défaut actif : <code>openai/gpt-oss-120b</code> (remplaçant officiel de <code>llama-3.3-70b-versatile</code>, encore tenté en secours).</small>
         </div>
 
         <div class="section-divider">Raccourcis globaux (macOS / Windows)</div>
@@ -328,7 +359,7 @@
 
         <div class="update-box">
           <div class="update-box-row">
-            <span id="settings-update-status" class="field-hint">Version actuelle : v0.2.9 (2026-12-29)</span>
+            <span id="settings-update-status" class="field-hint">Version actuelle : v0.3.0 (2026-12-29)</span>
             <button id="btn-settings-check-update" type="button" class="secondary-btn compact-btn">Vérifier</button>
           </div>
         </div>
@@ -378,6 +409,21 @@
         </section>
 
         <section class="help-section">
+          <h3>Chaîne de secours (latence &amp; fiabilité)</h3>
+          <p>
+            <strong>Plume v0.3</strong> garde <strong>Gemini</strong> en fournisseur principal, puis bascule automatiquement si celui-ci est surchargé (<code>503</code>), limité (<code>429</code>) ou indisponible :
+          </p>
+          <ol class="help-list">
+            <li><strong>Principal — Google Gemini :</strong> relance rapide puis bascule entre modèles standard (sans jamais passer sur <code>gemini-4-neon</code> payant).</li>
+            <li><strong>Secours 1 — Mistral AI (<code>mistral-small-latest</code>) :</strong> excellent pour conserver la qualité orthographique et typographique française.</li>
+            <li><strong>Secours 2 — Groq (<code>openai/gpt-oss-120b</code>) :</strong> inférence quasi instantanée si Gemini et Mistral sont indisponibles.</li>
+          </ol>
+          <p class="field-hint">
+            Dès qu’un fournisseur de secours répond, Plume conserve votre modèle principal choisi et affiche un badge discret <code>secours : …</code>.
+          </p>
+        </section>
+
+        <section class="help-section">
           <h3>Raccourcis clavier</h3>
           <div class="shortcut-grid">
             <span>Correction stricte (global)</span><kbd id="help-sc-strict">⌘/Ctrl+⇧+E</kbd>
@@ -392,13 +438,34 @@
         </section>
 
         <section class="help-section">
-          <h3>Obtenir une clé API Gemini</h3>
+          <h3>Obtenir une clé API Gemini (principal)</h3>
           <ol class="help-list">
             <li>Rendez-vous sur <a href="https://aistudio.google.com/apikey" class="inline-link" data-external-url="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a> et connectez-vous avec votre compte Google.</li>
             <li>Cliquez sur <strong>Create API key</strong> (une offre gratuite est disponible).</li>
-            <li>Copiez la clé générée (elle commence par <code>AIza…</code>).</li>
-            <li>Dans Plume, ouvrez <strong>Réglages</strong> (<code>⌘/Ctrl+,</code>), collez la clé dans <em>Clé API Gemini</em> puis cliquez sur <strong>Enregistrer</strong> (elle reste stockée uniquement sur votre ordinateur).</li>
+            <li>Copiez la clé générée (<code>AIza…</code>) et collez-la dans <strong>Réglages → Clé API Gemini</strong>.</li>
           </ol>
+        </section>
+
+        <section class="help-section">
+          <h3>Obtenir une clé API Mistral AI (secours 1)</h3>
+          <ol class="help-list">
+            <li>Connectez-vous sur <a href="https://console.mistral.ai/api-keys" class="inline-link" data-external-url="https://console.mistral.ai/api-keys">console.mistral.ai/api-keys</a> (Mistral Studio).</li>
+            <li>Activez si nécessaire la facturation / crédits prépayés dans <em>Admin Panel → Billing</em> (la création de la clé est gratuite mais l’usage API Mistral peut retourner une erreur <code>402</code> sans crédit actif).</li>
+            <li>Cliquez sur <strong>New key / Create new key</strong>, nommez-la (ex. <code>Plume</code>) puis copiez-la immédiatement (elle n’est affichée qu’une seule fois).</li>
+            <li>Collez-la dans <strong>Réglages → Secours 1 — Clé API Mistral AI</strong> puis cliquez sur <strong>Enregistrer</strong>.</li>
+          </ol>
+        </section>
+
+        <section class="help-section">
+          <h3>Obtenir une clé API Groq (secours 2)</h3>
+          <ol class="help-list">
+            <li>Rendez-vous sur <a href="https://console.groq.com/keys" class="inline-link" data-external-url="https://console.groq.com/keys">console.groq.com/keys</a> (<em>Groq</em> avec un <strong>Q</strong>, distinct de Grok/xAI) et créez un compte gratuit (sans carte bancaire).</li>
+            <li>Cliquez sur <strong>Create API Key</strong>, nommez-la (ex. <code>Plume</code>) et copiez la clé (<code>gsk_…</code>).</li>
+            <li>Collez-la dans <strong>Réglages → Secours 2 — Clé API Groq</strong> puis enregistrez.</li>
+          </ol>
+          <p class="field-hint">
+            Note : sur les comptes gratuits/développeur Groq, <code>llama-3.3-70b-versatile</code> a été remplacé par <code>openai/gpt-oss-120b</code> (défini par défaut ; <code>llama-3.3-70b-versatile</code> reste tenté automatiquement pour les comptes Enterprise).
+          </p>
         </section>
 
         <section class="help-section">
@@ -412,7 +479,7 @@
         <section class="help-section about-card">
           <div class="about-row">
             <strong>Version</strong>
-            <span id="about-version">v0.2.9</span>
+            <span id="about-version">v0.3.0</span>
           </div>
           <div class="about-row">
             <strong>Date de version</strong>

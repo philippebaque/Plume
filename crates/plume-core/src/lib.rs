@@ -1,5 +1,6 @@
 pub mod config;
 pub mod diff;
+pub mod fallback;
 pub mod gemini;
 pub mod lexicon;
 pub mod markup;
@@ -13,6 +14,10 @@ use thiserror::Error;
 
 pub use config::{config_path, load_config, save_config};
 pub use diff::compute_word_diff;
+pub use fallback::{
+    build_groq_model_chain, format_fallback_error, normalize_schema_types, FallbackConfig,
+    FallbackProvider, DEFAULT_GROQ_MODEL, DEFAULT_MISTRAL_MODEL,
+};
 pub use gemini::GeminiClient;
 pub use lexicon::{
     build_lexicon_instruction, build_lexicon_schema, decode_html_entities,
@@ -235,6 +240,31 @@ mod tests {
         );
         // Ne transforme pas de texte déjà sain ni des balises inconnues.
         assert_eq!(decode_html_entities("a & b <script>"), "a & b <script>");
+    }
+
+    #[test]
+    fn fallback_helpers_and_legacy_config_compatibility() {
+        let legacy_json = r#"{"gemini_api_key":"AIzaTest","model":"gemini-3.5-flash-lite"}"#;
+        let cfg: PlumeConfig = serde_json::from_str(legacy_json).expect("legacy config");
+        assert_eq!(cfg.mistral_model, DEFAULT_MISTRAL_MODEL);
+        assert_eq!(cfg.groq_model, DEFAULT_GROQ_MODEL);
+
+        let groq_chain = build_groq_model_chain("openai/gpt-oss-120b");
+        assert_eq!(groq_chain[0], "openai/gpt-oss-120b");
+        assert!(groq_chain.contains(&"openai/gpt-oss-20b".to_string()));
+        assert!(groq_chain.contains(&"llama-3.3-70b-versatile".to_string()));
+
+        let schema = normalize_schema_types(&serde_json::json!({
+            "type": "OBJECT",
+            "properties": { "items": { "type": "ARRAY", "items": { "type": "STRING" } } }
+        }));
+        assert_eq!(schema["type"], "object");
+        assert_eq!(schema["properties"]["items"]["type"], "array");
+
+        let err402 = format_fallback_error(FallbackProvider::Mistral, 402, "Payment required", "mistral-small-latest");
+        assert!(err402.contains("Crédits API Mistral AI"));
+        let err401 = format_fallback_error(FallbackProvider::Groq, 401, "Invalid API key", "openai/gpt-oss-120b");
+        assert!(err401.contains("Clé API Groq invalide"));
     }
 
     #[test]

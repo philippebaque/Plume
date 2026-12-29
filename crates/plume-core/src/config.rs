@@ -23,6 +23,22 @@ pub fn load_config() -> PlumeConfig {
             cfg.gemini_api_key = env_key;
         }
     }
+    if cfg.mistral_api_key.trim().is_empty() {
+        if let Ok(env_key) = std::env::var("MISTRAL_API_KEY") {
+            cfg.mistral_api_key = env_key;
+        }
+    }
+    if cfg.groq_api_key.trim().is_empty() {
+        if let Ok(env_key) = std::env::var("GROQ_API_KEY") {
+            cfg.groq_api_key = env_key;
+        }
+    }
+    if cfg.mistral_model.trim().is_empty() {
+        cfg.mistral_model = crate::types::default_mistral_model();
+    }
+    if cfg.groq_model.trim().is_empty() {
+        cfg.groq_model = crate::types::default_groq_model();
+    }
     cfg.model = crate::gemini::normalize_model_name(&cfg.model);
     cfg
 }

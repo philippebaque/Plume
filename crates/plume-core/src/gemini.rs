@@ -14,13 +14,18 @@ use crate::PlumeError;
 
 const GEMINI_API_BASE: &str = "https://generativelanguage.googleapis.com/v1beta/models";
 
-/// Client HTTP asynchrone pour l'API Google Gemini.
+use crate::fallback::{
+    build_groq_model_chain, call_openai_compatible_json, FallbackConfig, FallbackProvider,
+};
+
+/// Client HTTP asynchrone pour l'API Google Gemini avec chaîne de secours Mistral AI (1) et Groq (2).
 #[derive(Clone)]
 pub struct GeminiClient {
     http: Client,
     api_key: String,
     default_model: String,
     default_thinking_level: ThinkingLevel,
+    fallback: FallbackConfig,
 }
 
 #[derive(Debug, Deserialize)]
@@ -74,6 +79,7 @@ impl GeminiClient {
             api_key: api_key.into().trim().to_string(),
             default_model: normalize_model_name(&default_model.into()),
             default_thinking_level: ThinkingLevel::default(),
+            fallback: FallbackConfig::default(),
         }
     }
 
@@ -82,16 +88,25 @@ impl GeminiClient {
         self
     }
 
+    pub fn with_fallback(mut self, fallback: FallbackConfig) -> Self {
+        self.fallback = fallback;
+        self
+    }
+
     pub fn has_api_key(&self) -> bool {
         !self.api_key.is_empty()
     }
 
-    /// Exécute une correction, vérification de style ou reformulation via Gemini.
+    pub fn has_any_api_key(&self) -> bool {
+        !self.api_key.is_empty() || self.fallback.has_any()
+    }
+
+    /// Exécute une correction, vérification de style ou reformulation via Gemini (ou secours Mistral / Groq).
     pub async fn process(&self, req: &ProcessRequest) -> Result<ProcessResponse, PlumeError> {
         if req.text.trim().is_empty() {
             return Err(PlumeError::EmptyInput);
         }
-        if self.api_key.is_empty() {
+        if !self.has_any_api_key() {
             return Err(PlumeError::MissingApiKey);
         }
 
@@ -117,38 +132,17 @@ impl GeminiClient {
             req.text
         );
 
-        let body = json!({
-            "system_instruction": {
-                "parts": [{ "text": system_instruction }]
-            },
-            "contents": [{
-                "role": "user",
-                "parts": [{ "text": user_prompt }]
-            }],
-            "generationConfig": {
-                "responseMimeType": "application/json",
-                "responseSchema": response_schema,
-                "thinkingConfig": {
-                    "thinkingLevel": thinking_level.as_api_str()
-                }
-            }
-        });
-
-        let (used_model, raw_text) = self
-            .send_with_retry_and_fallback(&model, &body)
+        let (provider_label, model_text, fallback_warning) = self
+            .execute_provider_chain(
+                &model,
+                thinking_level,
+                &system_instruction,
+                &response_schema,
+                &user_prompt,
+            )
             .await?;
 
-        let envelope: GeminiEnvelope = serde_json::from_str(&raw_text)
-            .map_err(|e| PlumeError::InvalidResponse(format!("Enveloppe JSON invalide : {e}")))?;
-
-        let model_text = envelope
-            .candidates
-            .first()
-            .and_then(|c| c.content.parts.first())
-            .map(|p| p.text.as_str())
-            .ok_or_else(|| PlumeError::InvalidResponse("Réponse Gemini vide.".to_string()))?;
-
-        let mut payload = parse_model_payload(model_text)?;
+        let mut payload = parse_model_payload(&model_text)?;
         if effective_markup != crate::types::MarkupFormat::Html {
             payload.result_text = crate::lexicon::decode_html_entities(&payload.result_text);
             for ch in &mut payload.changes {
@@ -173,10 +167,8 @@ impl GeminiClient {
         } else {
             Vec::new()
         };
-        if used_model != model {
-            warnings.push(format!(
-                "Le modèle choisi ({model}) était temporairement surchargé : la réponse a été générée automatiquement avec {used_model}."
-            ));
+        if let Some(w) = fallback_warning {
+            warnings.push(w);
         }
 
         let diff = compute_word_diff(&req.text, &result_text);
@@ -190,11 +182,11 @@ impl GeminiClient {
             reformulations: payload.reformulations,
             diff,
             warnings,
-            provider: format!("gemini:{used_model}"),
+            provider: provider_label,
         })
     }
 
-    /// Exécute une recherche lexicale (conjugaison, synonymes, antonymes, étymologie).
+    /// Exécute une recherche lexicale (dictionnaire, conjugaison, synonymes, antonymes, étymologie).
     pub async fn lookup_lexicon(
         &self,
         req: &crate::lexicon::LexiconRequest,
@@ -203,7 +195,7 @@ impl GeminiClient {
         if word.is_empty() {
             return Err(PlumeError::EmptyInput);
         }
-        if self.api_key.is_empty() {
+        if !self.has_any_api_key() {
             return Err(PlumeError::MissingApiKey);
         }
 
@@ -222,36 +214,15 @@ impl GeminiClient {
             word
         );
 
-        let body = json!({
-            "system_instruction": {
-                "parts": [{ "text": system_instruction }]
-            },
-            "contents": [{
-                "role": "user",
-                "parts": [{ "text": user_prompt }]
-            }],
-            "generationConfig": {
-                "responseMimeType": "application/json",
-                "responseSchema": response_schema,
-                "thinkingConfig": {
-                    "thinkingLevel": self.default_thinking_level.as_api_str()
-                }
-            }
-        });
-
-        let (used_model, raw_text) = self
-            .send_with_retry_and_fallback(&model, &body)
+        let (provider_label, model_text, fallback_warning) = self
+            .execute_provider_chain(
+                &model,
+                self.default_thinking_level,
+                &system_instruction,
+                &response_schema,
+                &user_prompt,
+            )
             .await?;
-
-        let envelope: GeminiEnvelope = serde_json::from_str(&raw_text)
-            .map_err(|e| PlumeError::InvalidResponse(format!("Enveloppe JSON invalide : {e}")))?;
-
-        let model_text = envelope
-            .candidates
-            .first()
-            .and_then(|c| c.content.parts.first())
-            .map(|p| p.text.as_str())
-            .ok_or_else(|| PlumeError::InvalidResponse("Réponse Gemini vide.".to_string()))?;
 
         #[derive(Debug, Deserialize)]
         struct LexiconPayload {
@@ -267,7 +238,7 @@ impl GeminiClient {
             etymology: Option<crate::lexicon::EtymologyData>,
         }
 
-        let payload: LexiconPayload = parse_json_payload(model_text)?;
+        let payload: LexiconPayload = parse_json_payload(&model_text)?;
         let dictionary = payload.dictionary.map(|mut d| {
             let lookup_term = if !d.headword.trim().is_empty() {
                 d.headword.as_str()
@@ -278,10 +249,10 @@ impl GeminiClient {
             d
         });
 
-        let provider = if used_model != model {
-            format!("gemini:{used_model} (secours)")
+        let provider = if fallback_warning.is_some() {
+            format!("{provider_label} (secours)")
         } else {
-            format!("gemini:{used_model}")
+            provider_label
         };
 
         let mut response = crate::lexicon::LexiconResponse {
@@ -296,6 +267,158 @@ impl GeminiClient {
         };
         crate::lexicon::sanitize_lexicon_response(&mut response);
         Ok(response)
+    }
+
+    /// Chaîne complète à 3 niveaux :
+    /// Principal : Gemini (relances rapides + modèles standard non-payants)
+    /// Secours 1 : Mistral AI (`mistral-small-latest`)
+    /// Secours 2 : Groq (`openai/gpt-oss-120b` puis modèles actifs Groq)
+    async fn execute_provider_chain(
+        &self,
+        requested_model: &str,
+        thinking_level: ThinkingLevel,
+        system_instruction: &str,
+        response_schema: &Value,
+        user_prompt: &str,
+    ) -> Result<(String, String, Option<String>), PlumeError> {
+        let mut errors: Vec<String> = Vec::new();
+        let has_external_fallback = self.fallback.has_any();
+
+        // 1. Principal : Google Gemini
+        if !self.api_key.is_empty() {
+            let body = json!({
+                "system_instruction": {
+                    "parts": [{ "text": system_instruction }]
+                },
+                "contents": [{
+                    "role": "user",
+                    "parts": [{ "text": user_prompt }]
+                }],
+                "generationConfig": {
+                    "responseMimeType": "application/json",
+                    "responseSchema": response_schema,
+                    "thinkingConfig": {
+                        "thinkingLevel": thinking_level.as_api_str()
+                    }
+                }
+            });
+
+            match self
+                .send_with_retry_and_fallback(requested_model, &body, has_external_fallback)
+                .await
+            {
+                Ok((used_model, raw_text)) => {
+                    let envelope: GeminiEnvelope = serde_json::from_str(&raw_text).map_err(|e| {
+                        PlumeError::InvalidResponse(format!("Enveloppe JSON invalide : {e}"))
+                    })?;
+                    let model_text = envelope
+                        .candidates
+                        .first()
+                        .and_then(|c| c.content.parts.first())
+                        .map(|p| p.text.clone())
+                        .ok_or_else(|| {
+                            PlumeError::InvalidResponse("Réponse Gemini vide.".to_string())
+                        })?;
+                    let warning = if used_model != requested_model {
+                        Some(format!(
+                            "Le modèle choisi ({requested_model}) était temporairement surchargé : la réponse a été générée automatiquement avec {used_model}."
+                        ))
+                    } else {
+                        None
+                    };
+                    return Ok((format!("gemini:{used_model}"), model_text, warning));
+                }
+                Err(err) => {
+                    if !has_external_fallback {
+                        return Err(err);
+                    }
+                    errors.push(err.to_string());
+                }
+            }
+        }
+
+        // 2. Secours 1 : Mistral AI (idéal pour la qualité orthographique/typographique française)
+        let mistral_key = self.fallback.mistral_api_key.trim();
+        if !mistral_key.is_empty() {
+            let mistral_model = self.fallback.mistral_model_or_default();
+            match call_openai_compatible_json(
+                &self.http,
+                FallbackProvider::Mistral,
+                mistral_key,
+                &mistral_model,
+                system_instruction,
+                response_schema,
+                user_prompt,
+            )
+            .await
+            {
+                Ok(model_text) => {
+                    let warning = if !self.api_key.is_empty() {
+                        Some(format!(
+                            "Gemini était temporairement indisponible : réponse générée via le secours 1 (Mistral AI — {mistral_model})."
+                        ))
+                    } else {
+                        None
+                    };
+                    return Ok((format!("mistral:{mistral_model}"), model_text, warning));
+                }
+                Err(err) => errors.push(err.to_string()),
+            }
+        }
+
+        // 3. Secours 2 : Groq (inférence ultra rapide)
+        let groq_key = self.fallback.groq_api_key.trim();
+        if !groq_key.is_empty() {
+            let configured = self.fallback.groq_model_or_default();
+            let groq_chain = build_groq_model_chain(&configured);
+            let mut groq_last: Option<PlumeError> = None;
+            for groq_model in groq_chain {
+                match call_openai_compatible_json(
+                    &self.http,
+                    FallbackProvider::Groq,
+                    groq_key,
+                    &groq_model,
+                    system_instruction,
+                    response_schema,
+                    user_prompt,
+                )
+                .await
+                {
+                    Ok(model_text) => {
+                        let warning = if !self.api_key.is_empty() || !mistral_key.is_empty() {
+                            Some(format!(
+                                "Gemini/Mistral indisponibles : réponse générée via le secours 2 (Groq — {groq_model})."
+                            ))
+                        } else {
+                            None
+                        };
+                        return Ok((format!("groq:{groq_model}"), model_text, warning));
+                    }
+                    Err(err) => {
+                        let msg = err.to_string();
+                        let try_next = msg.contains("introuvable")
+                            || msg.contains("déprécié")
+                            || msg.contains("surchargé");
+                        groq_last = Some(err);
+                        if !try_next {
+                            break;
+                        }
+                    }
+                }
+            }
+            if let Some(err) = groq_last {
+                errors.push(err.to_string());
+            }
+        }
+
+        Err(PlumeError::Api(if errors.is_empty() {
+            "Aucune clé API configurée (Gemini, Mistral AI ou Groq).".to_string()
+        } else {
+            format!(
+                "Tous les fournisseurs de la chaîne ont échoué : {}",
+                errors.join(" | ")
+            )
+        }))
     }
 
     async fn send_once(&self, model: &str, body: &Value) -> Result<String, (u16, String, bool)> {
@@ -329,24 +452,38 @@ impl GeminiClient {
         Err((status, api_msg, false))
     }
 
-    /// Tente la requête sur le modèle choisi (3 essais avec pause 2 s puis 4 s),
-    /// puis bascule automatiquement vers les modèles standard non-payants en cas de surcharge/503/429/404.
+    /// Tente la requête sur Gemini (relances rapides si Mistral/Groq sont configurés pour limiter la latence).
     async fn send_with_retry_and_fallback(
         &self,
         requested_model: &str,
         body: &Value,
+        fast_fail_for_external: bool,
     ) -> Result<(String, String), PlumeError> {
-        let chain = build_fallback_chain(requested_model);
+        let mut chain = build_fallback_chain(requested_model);
+        if fast_fail_for_external && chain.len() > 2 {
+            // Garde le modèle demandé + 1 modèle Gemini de secours avant de basculer vite sur Mistral / Groq.
+            chain.truncate(2);
+        }
         let mut last_error: Option<PlumeError> = None;
 
         for (model_idx, model) in chain.iter().enumerate() {
-            let max_attempts: usize = if model_idx == 0 { 3 } else { 1 };
+            let max_attempts: usize = if model_idx == 0 {
+                if fast_fail_for_external { 2 } else { 3 }
+            } else {
+                1
+            };
             for attempt in 0..max_attempts {
                 if attempt > 0 {
-                    let wait_secs = if attempt == 1 { 2 } else { 4 };
+                    let wait_secs = if fast_fail_for_external {
+                        1
+                    } else if attempt == 1 {
+                        2
+                    } else {
+                        4
+                    };
                     tokio::time::sleep(Duration::from_secs(wait_secs)).await;
                 } else if model_idx > 0 {
-                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    tokio::time::sleep(Duration::from_millis(600)).await;
                 }
 
                 match self.send_once(model, body).await {
@@ -382,9 +519,7 @@ impl GeminiClient {
         }
 
         if let Some(PlumeError::Api(msg)) = last_error {
-            return Err(PlumeError::Api(format!(
-                "{msg} (Plume a déjà relancé automatiquement et testé les modèles de secours disponibles.)"
-            )));
+            return Err(PlumeError::Api(msg));
         }
         Err(last_error.unwrap_or_else(|| {
             PlumeError::Api(format_gemini_api_error(503, "high demand", requested_model))

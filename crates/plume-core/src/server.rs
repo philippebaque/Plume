@@ -50,7 +50,20 @@ async fn health_handler(State(state): State<BridgeState>) -> Json<Value> {
         "model": cfg.model,
         "thinking_level": cfg.thinking_level,
         "has_api_key": !cfg.gemini_api_key.trim().is_empty(),
+        "has_mistral_key": !cfg.mistral_api_key.trim().is_empty(),
+        "has_groq_key": !cfg.groq_api_key.trim().is_empty(),
     }))
+}
+
+fn build_client(cfg: &PlumeConfig) -> GeminiClient {
+    GeminiClient::new(cfg.gemini_api_key.clone(), cfg.model.clone())
+        .with_thinking_level(cfg.thinking_level)
+        .with_fallback(crate::fallback::FallbackConfig {
+            mistral_api_key: cfg.mistral_api_key.clone(),
+            mistral_model: cfg.mistral_model.clone(),
+            groq_api_key: cfg.groq_api_key.clone(),
+            groq_model: cfg.groq_model.clone(),
+        })
 }
 
 async fn process_handler(
@@ -58,8 +71,7 @@ async fn process_handler(
     Json(req): Json<ProcessRequest>,
 ) -> Result<Json<crate::types::ProcessResponse>, (StatusCode, Json<Value>)> {
     let cfg = state.config.read().expect("config lock").clone();
-    let client = GeminiClient::new(cfg.gemini_api_key, cfg.model)
-        .with_thinking_level(cfg.thinking_level);
+    let client = build_client(&cfg);
     client.process(&req).await.map(Json).map_err(|err| {
         let code = match err {
             crate::PlumeError::EmptyInput => StatusCode::BAD_REQUEST,
@@ -75,8 +87,7 @@ async fn lexicon_handler(
     Json(req): Json<crate::lexicon::LexiconRequest>,
 ) -> Result<Json<crate::lexicon::LexiconResponse>, (StatusCode, Json<Value>)> {
     let cfg = state.config.read().expect("config lock").clone();
-    let client = GeminiClient::new(cfg.gemini_api_key, cfg.model)
-        .with_thinking_level(cfg.thinking_level);
+    let client = build_client(&cfg);
     client.lookup_lexicon(&req).await.map(Json).map_err(|err| {
         let code = match err {
             crate::PlumeError::EmptyInput => StatusCode::BAD_REQUEST,

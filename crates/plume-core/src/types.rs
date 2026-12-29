@@ -214,6 +214,18 @@ pub struct PlumeConfig {
     /// Niveau de réflexion (Bas / Moyen / Élevé) envoyé à Gemini.
     #[serde(default)]
     pub thinking_level: ThinkingLevel,
+    /// Clé API Mistral AI (Secours 1).
+    #[serde(default)]
+    pub mistral_api_key: String,
+    /// Modèle Mistral AI utilisé en secours 1.
+    #[serde(default = "default_mistral_model")]
+    pub mistral_model: String,
+    /// Clé API Groq (Secours 2).
+    #[serde(default)]
+    pub groq_api_key: String,
+    /// Modèle Groq utilisé en secours 2.
+    #[serde(default = "default_groq_model")]
+    pub groq_model: String,
     /// Raccourci global pour capturer et corriger la sélection (mode strict).
     #[serde(default = "default_shortcut")]
     pub shortcut: String,
@@ -245,6 +257,14 @@ fn default_model() -> String {
     "gemini-3.5-flash-lite".to_string()
 }
 
+pub fn default_mistral_model() -> String {
+    "mistral-small-latest".to_string()
+}
+
+pub fn default_groq_model() -> String {
+    "openai/gpt-oss-120b".to_string()
+}
+
 fn default_shortcut() -> String {
     "CommandOrControl+Shift+E".to_string()
 }
@@ -267,6 +287,10 @@ impl Default for PlumeConfig {
             gemini_api_key: std::env::var("GEMINI_API_KEY").unwrap_or_default(),
             model: default_model(),
             thinking_level: ThinkingLevel::default(),
+            mistral_api_key: std::env::var("MISTRAL_API_KEY").unwrap_or_default(),
+            mistral_model: default_mistral_model(),
+            groq_api_key: std::env::var("GROQ_API_KEY").unwrap_or_default(),
+            groq_model: default_groq_model(),
             shortcut: default_shortcut(),
             shortcut_style: default_shortcut_style(),
             shortcut_reformulate: default_shortcut_reformulate(),
