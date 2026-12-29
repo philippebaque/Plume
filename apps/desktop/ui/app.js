@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.2.8",
+    version: "0.2.9",
     release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -179,6 +179,42 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  const HTML_ENTITY_MAP = {
+    eacute: "é", Eacute: "É", egrave: "è", Egrave: "È", ecirc: "ê", Ecirc: "Ê", euml: "ë", Euml: "Ë",
+    agrave: "à", Agrave: "À", acirc: "â", Acirc: "Â", auml: "ä", Auml: "Ä", aacute: "á", Aacute: "Á",
+    ccedil: "ç", Ccedil: "Ç", icirc: "î", Icirc: "Î", iuml: "ï", Iuml: "Ï", iacute: "í", Iacute: "Í",
+    ocirc: "ô", Ocirc: "Ô", ouml: "ö", Ouml: "Ö", oacute: "ó", Oacute: "Ó", ograve: "ò", Ograve: "Ò",
+    ugrave: "ù", Ugrave: "Ù", ucirc: "û", Ucirc: "Û", uuml: "ü", Uuml: "Ü", uacute: "ú", Uacute: "Ú",
+    yuml: "ÿ", Yuml: "Ÿ", oelig: "œ", OElig: "Œ", aelig: "æ", AElig: "Æ", ntilde: "ñ", Ntilde: "Ñ",
+    rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", laquo: "«", raquo: "»",
+    nbsp: "\u00A0", thinsp: "\u202F", hellip: "…", ndash: "–", mdash: "—",
+    apos: "'", quot: '"', amp: "&", deg: "°", euro: "€",
+  };
+
+  function decodeHtmlEntities(str) {
+    const s = String(str ?? "");
+    if (!s.includes("&")) return s;
+    return s.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (m, entity) => {
+      if (entity[0] === "#") {
+        const code =
+          entity[1] === "x" || entity[1] === "X"
+            ? parseInt(entity.slice(2), 16)
+            : parseInt(entity.slice(1), 10);
+        if (Number.isFinite(code) && code > 0 && code <= 0x10ffff) {
+          return String.fromCodePoint(code);
+        }
+        return m;
+      }
+      return Object.prototype.hasOwnProperty.call(HTML_ENTITY_MAP, entity)
+        ? HTML_ENTITY_MAP[entity]
+        : m;
+    });
+  }
+
+  function escLex(str) {
+    return escapeHtml(decodeHtmlEntities(str));
   }
 
   function formatShortcutDisplay(raw) {
@@ -1237,7 +1273,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     if (resp.kind === "dictionary") {
       const d = resp.dictionary;
       if (!d || !d.senses || d.senses.length === 0) {
-        lexEl.result.innerHTML = `<div class="lex-summary-bar">${escapeHtml(resp.summary || "Aucune définition disponible pour ce terme.")}</div>`;
+        lexEl.result.innerHTML = `<div class="lex-summary-bar">${escLex(resp.summary || "Aucune définition disponible pour ce terme.")}</div>`;
         syncLexEmptyState();
         return;
       }
@@ -1256,28 +1292,28 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       lexEl.result.innerHTML = `
         <article class="dict-card">
           <header class="dict-head">
-            <h3 class="dict-headword">${escapeHtml(headword)}</h3>
-            ${d.pronunciation ? `<span class="dict-phonetic">${escapeHtml(d.pronunciation)}</span>` : ""}
-            ${posLabel ? `<span class="dict-pos-badge">${escapeHtml(posLabel)}</span>` : ""}
+            <h3 class="dict-headword">${escLex(headword)}</h3>
+            ${d.pronunciation ? `<span class="dict-phonetic">${escLex(d.pronunciation)}</span>` : ""}
+            ${posLabel ? `<span class="dict-pos-badge">${escLex(posLabel)}</span>` : ""}
           </header>
-          ${resp.summary ? `<p class="item-reason" style="margin:0;font-size:12.5px;">${escapeHtml(resp.summary)}</p>` : ""}
+          ${resp.summary ? `<p class="item-reason" style="margin:0;font-size:12.5px;">${escLex(resp.summary)}</p>` : ""}
           <ol class="dict-senses">
             ${d.senses
               .map(
                 (s, idx) => `
                 <li class="dict-sense">
-                  <span class="dict-sense-num">${escapeHtml(s.number || idx + 1)}</span>
+                  <span class="dict-sense-num">${escLex(s.number || idx + 1)}</span>
                   <div class="dict-sense-body">
                     ${
                       s.register || s.domain
                         ? `<div class="dict-sense-meta">
-                            ${s.register ? `<span class="cat-badge ok">${escapeHtml(s.register)}</span>` : ""}
-                            ${s.domain ? `<span class="meta-pill">${escapeHtml(s.domain)}</span>` : ""}
+                            ${s.register ? `<span class="cat-badge ok">${escLex(s.register)}</span>` : ""}
+                            ${s.domain ? `<span class="meta-pill">${escLex(s.domain)}</span>` : ""}
                           </div>`
                         : ""
                     }
-                    <p class="dict-sense-def">${escapeHtml(s.definition)}</p>
-                    ${s.example ? `<p class="dict-sense-ex">«\u00A0${escapeHtml(s.example)}\u00A0»</p>` : ""}
+                    <p class="dict-sense-def">${escLex(s.definition)}</p>
+                    ${s.example ? `<p class="dict-sense-ex">«\u00A0${escLex(s.example)}\u00A0»</p>` : ""}
                   </div>
                 </li>`
               )
@@ -1288,14 +1324,14 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
               ? `<div>
                   <div class="pane-label" style="margin-bottom:4px;">Locutions &amp; expressions</div>
                   <ul class="dict-expressions-list">
-                    ${d.expressions.map((ex) => `<li>${escapeHtml(ex)}</li>`).join("")}
+                    ${d.expressions.map((ex) => `<li>${escLex(ex)}</li>`).join("")}
                   </ul>
                 </div>`
               : ""
           }
           ${
             d.usage_note
-              ? `<div class="info-note"><strong>Remarque d’usage :</strong> ${escapeHtml(d.usage_note)}</div>`
+              ? `<div class="info-note"><strong>Remarque d’usage :</strong> ${escLex(d.usage_note)}</div>`
               : ""
           }
           <footer class="dict-sources-box" aria-label="Sources lexicographiques">
@@ -1304,15 +1340,15 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
               ${sources
                 .map(
                   (src) => `
-                  <a href="${escapeHtml(src.url)}" class="dict-source-link" data-dict-url="${escapeHtml(src.url)}" title="${escapeHtml(src.note || src.name)}">
-                    <span>${escapeHtml(src.name)}</span>
+                  <a href="${escapeHtml(src.url)}" class="dict-source-link" data-dict-url="${escapeHtml(src.url)}" title="${escLex(src.note || src.name)}">
+                    <span>${escLex(src.name)}</span>
                     <span aria-hidden="true">↗</span>
                   </a>`
                 )
                 .join("")}
             </div>
             <p class="dict-sources-note">
-              Définition de synthèse rédigée par ${escapeHtml(resp.provider || "Gemini")} (non copiée depuis un dictionnaire protégé).
+              Définition de synthèse rédigée par ${escLex(resp.provider || "Gemini")} (non copiée depuis un dictionnaire protégé).
               Consultez les liens ci-dessus pour vérifier l’entrée dans les dictionnaires français de référence.
             </p>
           </footer>
@@ -1343,7 +1379,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     if (resp.kind === "conjugation") {
       const c = resp.conjugation;
       if (!c || !c.moods || c.moods.length === 0) {
-        lexEl.result.innerHTML = `<div class="lex-summary-bar">${escapeHtml(resp.summary || "Aucune conjugaison disponible pour ce terme.")}</div>`;
+        lexEl.result.innerHTML = `<div class="lex-summary-bar">${escLex(resp.summary || "Aucune conjugaison disponible pour ce terme.")}</div>`;
         syncLexEmptyState();
         return;
       }
@@ -1355,17 +1391,17 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
 
       lexEl.result.innerHTML = `
         <div class="lex-summary-bar">
-          <div>${escapeHtml(resp.summary || "")}</div>
+          <div>${escLex(resp.summary || "")}</div>
           <div class="lex-meta-pills">
-            ${pills.map((p) => `<span class="meta-pill">${escapeHtml(p)}</span>`).join("")}
+            ${pills.map((p) => `<span class="meta-pill">${escLex(p)}</span>`).join("")}
           </div>
-          ${c.notes ? `<p class="item-reason" style="margin-top:6px;">${escapeHtml(c.notes)}</p>` : ""}
+          ${c.notes ? `<p class="item-reason" style="margin-top:6px;">${escLex(c.notes)}</p>` : ""}
         </div>
         ${c.moods
           .map(
             (m) => `
             <section class="mood-section">
-              <h3 class="mood-title">${escapeHtml(m.mood)}</h3>
+              <h3 class="mood-title">${escLex(m.mood)}</h3>
               <div class="tense-grid">
                 ${(m.tenses || [])
                   .map((t) => {
@@ -1373,13 +1409,13 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
                     return `
                       <article class="tense-card">
                         <div class="tense-card-head">
-                          <span class="tense-name">${escapeHtml(t.name)}</span>
-                          <button type="button" class="ghost-btn" data-copy-tense="${escapeHtml(joined)}" style="padding:2px 6px;font-size:11px;">Copier</button>
+                          <span class="tense-name">${escLex(t.name)}</span>
+                          <button type="button" class="ghost-btn" data-copy-tense="${escLex(joined)}" style="padding:2px 6px;font-size:11px;">Copier</button>
                         </div>
                         <ul class="tense-forms">
-                          ${(t.forms || []).map((f) => `<li>${escapeHtml(f)}</li>`).join("")}
+                          ${(t.forms || []).map((f) => `<li>${escLex(f)}</li>`).join("")}
                         </ul>
-                        ${t.usage ? `<div class="tense-usage"><strong>Usage :</strong> ${escapeHtml(t.usage)}</div>` : ""}
+                        ${t.usage ? `<div class="tense-usage"><strong>Usage :</strong> ${escLex(t.usage)}</div>` : ""}
                       </article>
                     `;
                   })
@@ -1400,7 +1436,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     if (resp.kind === "synonyms" || resp.kind === "antonyms") {
       const entries = resp.entries || [];
       lexEl.result.innerHTML = `
-        <div class="lex-summary-bar">${escapeHtml(resp.summary || "")}</div>
+        <div class="lex-summary-bar">${escLex(resp.summary || "")}</div>
         ${
           entries.length === 0
             ? `<div class="empty-state"><p class="empty-title">Aucun résultat</p></div>`
@@ -1410,11 +1446,11 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
                     (e) => `
                     <article class="lex-entry-card">
                       <div class="item-head">
-                        <span class="lex-entry-word" data-copy-word="${escapeHtml(e.word)}" title="Cliquer pour copier">${escapeHtml(e.word)}</span>
-                        ${e.register ? `<span class="cat-badge ok">${escapeHtml(e.register)}</span>` : ""}
+                        <span class="lex-entry-word" data-copy-word="${escLex(e.word)}" title="Cliquer pour copier">${escLex(e.word)}</span>
+                        ${e.register ? `<span class="cat-badge ok">${escLex(e.register)}</span>` : ""}
                       </div>
-                      ${e.nuance ? `<p class="item-reason">${escapeHtml(e.nuance)}</p>` : ""}
-                      ${e.example ? `<p class="lex-entry-example">«\u00A0${escapeHtml(e.example)}\u00A0»</p>` : ""}
+                      ${e.nuance ? `<p class="item-reason">${escLex(e.nuance)}</p>` : ""}
+                      ${e.example ? `<p class="lex-entry-example">«\u00A0${escLex(e.example)}\u00A0»</p>` : ""}
                     </article>
                   `
                   )
@@ -1432,7 +1468,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     // Étymologie
     const et = resp.etymology;
     if (!et) {
-      lexEl.result.innerHTML = `<div class="lex-summary-bar">${escapeHtml(resp.summary || "Aucune donnée étymologique.")}</div>`;
+      lexEl.result.innerHTML = `<div class="lex-summary-bar">${escLex(resp.summary || "Aucune donnée étymologique.")}</div>`;
       syncLexEmptyState();
       return;
     }
@@ -1441,31 +1477,31 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         <span class="cat-badge ${et.is_relevant ? "ok" : "warn"}" style="margin-bottom:6px;display:inline-block;">
           ${et.is_relevant ? "Étymologie éclairante" : "Étymologie peu pertinente"}
         </span>
-        <div>${escapeHtml(et.summary || resp.summary || "")}</div>
+        <div>${escLex(et.summary || resp.summary || "")}</div>
       </div>
       <article class="etym-card">
         ${
           et.origin_language || et.root
             ? `<div class="lex-meta-pills">
-                ${et.origin_language ? `<span class="meta-pill">Origine : ${escapeHtml(et.origin_language)}</span>` : ""}
-                ${et.root ? `<span class="meta-pill">Étymon : ${escapeHtml(et.root)}</span>` : ""}
+                ${et.origin_language ? `<span class="meta-pill">Origine : ${escLex(et.origin_language)}</span>` : ""}
+                ${et.root ? `<span class="meta-pill">Étymon : ${escLex(et.root)}</span>` : ""}
               </div>`
             : ""
         }
-        ${et.evolution ? `<p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--ink);">${escapeHtml(et.evolution)}</p>` : ""}
+        ${et.evolution ? `<p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--ink);">${escLex(et.evolution)}</p>` : ""}
         ${
           et.family && et.family.length
             ? `<div>
                 <div class="pane-label" style="margin-bottom:6px;">Mots de la même famille</div>
                 <div class="family-chips">
-                  ${et.family.map((w) => `<button type="button" class="family-chip" data-family-word="${escapeHtml(w)}">${escapeHtml(w)}</button>`).join("")}
+                  ${et.family.map((w) => `<button type="button" class="family-chip" data-family-word="${escLex(w)}">${escLex(w)}</button>`).join("")}
                 </div>
               </div>`
             : ""
         }
         ${
           et.spelling_tip
-            ? `<div class="info-note"><strong>Astuce d’orthographe :</strong> ${escapeHtml(et.spelling_tip)}</div>`
+            ? `<div class="info-note"><strong>Astuce d’orthographe :</strong> ${escLex(et.spelling_tip)}</div>`
             : ""
         }
       </article>

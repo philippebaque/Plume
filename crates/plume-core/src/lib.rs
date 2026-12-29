@@ -15,9 +15,10 @@ pub use config::{config_path, load_config, save_config};
 pub use diff::compute_word_diff;
 pub use gemini::GeminiClient;
 pub use lexicon::{
-    build_lexicon_instruction, build_lexicon_schema, default_dictionary_sources, ConjugationData,
-    ConjugationMood, ConjugationTense, DictionaryData, DictionarySense, DictionarySource,
-    EtymologyData, LexicalEntry, LexiconKind, LexiconRequest, LexiconResponse,
+    build_lexicon_instruction, build_lexicon_schema, decode_html_entities,
+    default_dictionary_sources, sanitize_lexicon_response, ConjugationData, ConjugationMood,
+    ConjugationTense, DictionaryData, DictionarySense, DictionarySource, EtymologyData,
+    LexicalEntry, LexiconKind, LexiconRequest, LexiconResponse,
 };
 pub use markup::{detect_markup, resolve_markup, verify_markup_integrity};
 pub use prompts::{
@@ -216,6 +217,24 @@ mod tests {
         assert!(gemini::should_fallback_model(404, "Model not found"));
         assert!(gemini::should_fallback_model(503, "Service Unavailable"));
         assert!(!gemini::should_fallback_model(401, "API key not valid"));
+    }
+
+    #[test]
+    fn decodes_french_html_entities() {
+        assert_eq!(
+            decode_html_entities("se d&eacute;t&eacute;riorer"),
+            "se détériorer"
+        );
+        assert_eq!(
+            decode_html_entities("l&rsquo;&oelig;uvre &laquo;&nbsp;caf&#xE9; cr&#232;me&nbsp;&raquo;"),
+            "l’œuvre «\u{00A0}café crème\u{00A0}»"
+        );
+        assert_eq!(
+            decode_html_entities("&Eacute;t&eacute; &agrave; fran&ccedil;ais"),
+            "Été à français"
+        );
+        // Ne transforme pas de texte déjà sain ni des balises inconnues.
+        assert_eq!(decode_html_entities("a & b <script>"), "a & b <script>");
     }
 
     #[test]

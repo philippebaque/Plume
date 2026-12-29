@@ -175,6 +175,134 @@ fn encode_url_component(input: &str) -> String {
     out
 }
 
+/// Décode les entités HTML nommées et numériques (françaises/typographiques)
+/// afin qu'un retour Gemini contenant `&eacute;` s'affiche bien `é`.
+pub fn decode_html_entities(input: &str) -> String {
+    if !input.contains('&') {
+        return input.to_string();
+    }
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(amp_idx) = rest.find('&') {
+        out.push_str(&rest[..amp_idx]);
+        let after_amp = &rest[amp_idx + 1..];
+        if let Some(semi_idx) = after_amp.find(';').filter(|&i| i > 0 && i <= 12) {
+            let entity = &after_amp[..semi_idx];
+            if let Some(decoded) = resolve_html_entity(entity) {
+                out.push_str(&decoded);
+                rest = &after_amp[semi_idx + 1..];
+                continue;
+            }
+        }
+        out.push('&');
+        rest = after_amp;
+    }
+    out.push_str(rest);
+    out
+}
+
+fn resolve_html_entity(entity: &str) -> Option<String> {
+    if let Some(num) = entity.strip_prefix("#x").or_else(|| entity.strip_prefix("#X")) {
+        let code = u32::from_str_radix(num, 16).ok()?;
+        let ch = char::from_u32(code)?;
+        return Some(ch.to_string());
+    }
+    if let Some(num) = entity.strip_prefix('#') {
+        let code = num.parse::<u32>().ok()?;
+        let ch = char::from_u32(code)?;
+        return Some(ch.to_string());
+    }
+    let mapped = match entity {
+        "eacute" => "é", "Eacute" => "É",
+        "egrave" => "è", "Egrave" => "È",
+        "ecirc" => "ê", "Ecirc" => "Ê",
+        "euml" => "ë", "Euml" => "Ë",
+        "agrave" => "à", "Agrave" => "À",
+        "acirc" => "â", "Acirc" => "Â",
+        "auml" => "ä", "Auml" => "Ä",
+        "aacute" => "á", "Aacute" => "Á",
+        "ccedil" => "ç", "Ccedil" => "Ç",
+        "icirc" => "î", "Icirc" => "Î",
+        "iuml" => "ï", "Iuml" => "Ï",
+        "iacute" => "í", "Iacute" => "Í",
+        "igrave" => "ì", "Igrave" => "Ì",
+        "ocirc" => "ô", "Ocirc" => "Ô",
+        "ouml" => "ö", "Ouml" => "Ö",
+        "oacute" => "ó", "Oacute" => "Ó",
+        "ograve" => "ò", "Ograve" => "Ò",
+        "ugrave" => "ù", "Ugrave" => "Ù",
+        "ucirc" => "û", "Ucirc" => "Û",
+        "uuml" => "ü", "Uuml" => "Ü",
+        "uacute" => "ú", "Uacute" => "Ú",
+        "yuml" => "ÿ", "Yuml" => "Ÿ",
+        "oelig" => "œ", "OElig" => "Œ",
+        "aelig" => "æ", "AElig" => "Æ",
+        "ntilde" => "ñ", "Ntilde" => "Ñ",
+        "rsquo" => "’", "lsquo" => "‘",
+        "rdquo" => "”", "ldquo" => "“",
+        "laquo" => "«", "raquo" => "»",
+        "nbsp" => "\u{00A0}", "thinsp" => "\u{202F}",
+        "hellip" => "…", "ndash" => "–", "mdash" => "—",
+        "apos" => "'", "quot" => "\"", "amp" => "&",
+        "deg" => "°", "euro" => "€",
+        _ => return None,
+    };
+    Some(mapped.to_string())
+}
+
+/// Nettoie tous les champs texte d'une réponse lexicale contre d'éventuelles entités HTML renvoyées par Gemini.
+pub fn sanitize_lexicon_response(resp: &mut LexiconResponse) {
+    resp.summary = decode_html_entities(&resp.summary);
+    if let Some(d) = resp.dictionary.as_mut() {
+        d.headword = decode_html_entities(&d.headword);
+        d.part_of_speech = decode_html_entities(&d.part_of_speech);
+        d.gender = decode_html_entities(&d.gender);
+        d.pronunciation = decode_html_entities(&d.pronunciation);
+        d.usage_note = decode_html_entities(&d.usage_note);
+        for s in &mut d.senses {
+            s.register = decode_html_entities(&s.register);
+            s.domain = decode_html_entities(&s.domain);
+            s.definition = decode_html_entities(&s.definition);
+            s.example = decode_html_entities(&s.example);
+        }
+        for ex in &mut d.expressions {
+            *ex = decode_html_entities(ex);
+        }
+    }
+    if let Some(c) = resp.conjugation.as_mut() {
+        c.infinitive = decode_html_entities(&c.infinitive);
+        c.group = decode_html_entities(&c.group);
+        c.auxiliary = decode_html_entities(&c.auxiliary);
+        c.notes = decode_html_entities(&c.notes);
+        for m in &mut c.moods {
+            m.mood = decode_html_entities(&m.mood);
+            for t in &mut m.tenses {
+                t.name = decode_html_entities(&t.name);
+                t.usage = decode_html_entities(&t.usage);
+                for f in &mut t.forms {
+                    *f = decode_html_entities(f);
+                }
+            }
+        }
+    }
+    for e in &mut resp.entries {
+        e.word = decode_html_entities(&e.word);
+        e.register = decode_html_entities(&e.register);
+        e.nuance = decode_html_entities(&e.nuance);
+        e.example = decode_html_entities(&e.example);
+    }
+    if let Some(et) = resp.etymology.as_mut() {
+        et.summary = decode_html_entities(&et.summary);
+        et.origin_language = decode_html_entities(&et.origin_language);
+        et.root = decode_html_entities(&et.root);
+        et.evolution = decode_html_entities(&et.evolution);
+        et.spelling_tip = decode_html_entities(&et.spelling_tip);
+        for f in &mut et.family {
+            *f = decode_html_entities(f);
+        }
+    }
+}
+
 /// Construit les liens de consultation directe vers les dictionnaires français de référence.
 pub fn default_dictionary_sources(word: &str) -> Vec<DictionarySource> {
     let clean = word.trim().to_lowercase();
@@ -212,7 +340,8 @@ pub fn default_dictionary_sources(word: &str) -> Vec<DictionarySource> {
 pub fn build_lexicon_instruction(kind: LexiconKind) -> String {
     let base = "Tu es Plume, un grammairien, lexicographe et linguiste de référence en langue française. \
 Réponds strictement en JSON valide conforme au schéma fourni, sans texte ni bloc Markdown autour. \
-Respecte scrupuleusement la typographie et l'orthographe françaises.";
+Respecte scrupuleusement la typographie et l'orthographe françaises. \
+Utilise exclusivement de vrais caractères UTF-8 accentués (é, è, ê, ë, à, â, ç, î, ï, ô, ù, û, ü, œ, ’) : n'utilise JAMAIS d'entités HTML comme &eacute;, &egrave;, &agrave; ou &#233;.";
 
     let specific = match kind {
         LexiconKind::Dictionary => {

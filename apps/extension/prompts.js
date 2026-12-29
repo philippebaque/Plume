@@ -92,6 +92,12 @@ export function buildSystemInstruction(mode, effectiveMarkup, preserveMarkup, to
     parts.push(MARKUP_PRESERVATION_PROMPT);
   }
 
+  if (effectiveMarkup !== "html") {
+    parts.push(
+      "Utilise exclusivement de vrais caractères UTF-8 accentués (é, è, ê, à, ç, œ, ’) : n'utilise jamais d'entités HTML comme &eacute; ou &#233;."
+    );
+  }
+
   parts.push("Réponds strictement en JSON valide conforme au schéma fourni.");
   return parts.join("\n\n");
 }

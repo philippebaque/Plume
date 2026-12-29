@@ -148,7 +148,20 @@ impl GeminiClient {
             .map(|p| p.text.as_str())
             .ok_or_else(|| PlumeError::InvalidResponse("Réponse Gemini vide.".to_string()))?;
 
-        let payload = parse_model_payload(model_text)?;
+        let mut payload = parse_model_payload(model_text)?;
+        if effective_markup != crate::types::MarkupFormat::Html {
+            payload.result_text = crate::lexicon::decode_html_entities(&payload.result_text);
+            for ch in &mut payload.changes {
+                ch.original = crate::lexicon::decode_html_entities(&ch.original);
+                ch.corrected = crate::lexicon::decode_html_entities(&ch.corrected);
+                ch.reason = crate::lexicon::decode_html_entities(&ch.reason);
+            }
+            for rf in &mut payload.reformulations {
+                rf.label = crate::lexicon::decode_html_entities(&rf.label);
+                rf.text = crate::lexicon::decode_html_entities(&rf.text);
+                rf.summary = crate::lexicon::decode_html_entities(&rf.summary);
+            }
+        }
         let result_text = if payload.result_text.is_empty() {
             req.text.clone()
         } else {
@@ -271,7 +284,7 @@ impl GeminiClient {
             format!("gemini:{used_model}")
         };
 
-        Ok(crate::lexicon::LexiconResponse {
+        let mut response = crate::lexicon::LexiconResponse {
             word: word.to_string(),
             kind: req.kind,
             summary: payload.summary,
@@ -280,7 +293,9 @@ impl GeminiClient {
             entries: payload.entries,
             etymology: payload.etymology,
             provider,
-        })
+        };
+        crate::lexicon::sanitize_lexicon_response(&mut response);
+        Ok(response)
     }
 
     async fn send_once(&self, model: &str, body: &Value) -> Result<String, (u16, String, bool)> {

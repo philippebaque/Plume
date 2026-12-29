@@ -95,6 +95,14 @@ d'une ligne expliquant l'amélioration apportée."
         }
     }
 
+    if effective_markup != MarkupFormat::Html {
+        parts.push(
+            "Utilise exclusivement de vrais caractères UTF-8 accentués (é, è, ê, à, ç, œ, ’) : \
+n'utilise jamais d'entités HTML comme &eacute; ou &#233;."
+                .to_string(),
+        );
+    }
+
     parts.push(
         "Réponds strictement en JSON valide conforme au schéma fourni, sans texte supplémentaire ni bloc Markdown autour."
             .to_string(),
