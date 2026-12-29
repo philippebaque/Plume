@@ -107,6 +107,26 @@ mod tests {
     }
 
     #[test]
+    fn normalizes_deprecated_gemini_models() {
+        assert_eq!(
+            gemini::normalize_model_name("gemini-2.5-flash"),
+            "gemini-3.5-flash-lite"
+        );
+        assert_eq!(
+            gemini::normalize_model_name("models/gemini-2.5-pro"),
+            "gemini-3.5-flash-lite"
+        );
+        assert_eq!(
+            gemini::normalize_model_name("gemini-3.5-flash"),
+            "gemini-3.6-flash"
+        );
+        assert_eq!(
+            gemini::normalize_model_name("gemini-helium"),
+            "gemini-helium"
+        );
+    }
+
+    #[test]
     fn detects_markdown_latex_html_and_plain() {
         assert_eq!(detect_markup("Bonjour tout le monde."), MarkupFormat::Plain);
         assert_eq!(

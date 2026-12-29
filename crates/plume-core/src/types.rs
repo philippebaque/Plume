@@ -205,7 +205,7 @@ pub struct PlumeConfig {
 }
 
 fn default_model() -> String {
-    "gemini-2.5-flash".to_string()
+    "gemini-3.5-flash-lite".to_string()
 }
 
 fn default_shortcut() -> String {

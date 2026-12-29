@@ -118,11 +118,6 @@ impl GeminiClient {
                 "parts": [{ "text": user_prompt }]
             }],
             "generationConfig": {
-                "temperature": match req.mode {
-                    TaskMode::Strict => 0.1,
-                    TaskMode::StyleCheck => 0.25,
-                    TaskMode::Reformulate => 0.45,
-                },
                 "responseMimeType": "application/json",
                 "responseSchema": response_schema
             }
@@ -195,12 +190,16 @@ impl GeminiClient {
     }
 }
 
-fn normalize_model_name(name: &str) -> String {
+pub fn normalize_model_name(name: &str) -> String {
     let trimmed = name.trim();
-    if trimmed.is_empty() {
-        return "gemini-2.5-flash".to_string();
+    let stripped = trimmed.strip_prefix("models/").unwrap_or(trimmed);
+    match stripped {
+        "" | "gemini-2.5-flash" | "gemini-2.5-pro" | "gemini-2.0-flash" => {
+            "gemini-3.5-flash-lite".to_string()
+        }
+        "gemini-3.5-flash" => "gemini-3.6-flash".to_string(),
+        other => other.to_string(),
     }
-    trimmed.strip_prefix("models/").unwrap_or(trimmed).to_string()
 }
 
 fn parse_model_payload(raw: &str) -> Result<ModelPayload, PlumeError> {

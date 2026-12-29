@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.2.1",
+    version: "0.2.2",
     release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -640,7 +640,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     try {
       const [info, cfg] = await Promise.all([invoke("get_app_info"), invoke("get_config")]);
       applyAppInfo(info);
-      el.cfgModel.value = cfg.model || "gemini-2.5-flash";
+      el.cfgModel.value = cfg.model || "gemini-3.5-flash-lite";
+      if (!el.cfgModel.value) el.cfgModel.value = "gemini-3.5-flash-lite";
       el.cfgShortcut.value = cfg.shortcut || "CommandOrControl+Shift+E";
       el.cfgShortcutStyle.value = cfg.shortcut_style || "CommandOrControl+Shift+Y";
       el.cfgShortcutReformulate.value = cfg.shortcut_reformulate || "CommandOrControl+Shift+R";

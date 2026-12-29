@@ -23,6 +23,7 @@ pub fn load_config() -> PlumeConfig {
             cfg.gemini_api_key = env_key;
         }
     }
+    cfg.model = crate::gemini::normalize_model_name(&cfg.model);
     cfg
 }
 

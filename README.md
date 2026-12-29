@@ -1,6 +1,6 @@
 # Plume — Correcteur & reformulation française
 
-**Version :** `v0.2.1` · **Date de version :** `2026-12-29`  
+**Version :** `v0.2.2` · **Date de version :** `2026-12-29`  
 **Auteur :** Philippe BAQUE - philippe@baque.fr
 
 Application de bureau (**Rust + Tauri 2**, barre des menus **macOS** et zone de notification **Windows**) accompagnée d'une **extension Chrome (Manifest V3)** pour corriger l'orthographe, la grammaire, la conjugaison, la ponctuation et la typographie française, et proposer des reformulations ciblées via **Google Gemini**.
@@ -44,7 +44,7 @@ Les instructions Gemini reproduisent fidèlement trois pratiques dédiées à un
 
 ```text
 .
-├── Cargo.toml                         # Workspace Rust v0.2.1 (default-members = plume-core)
+├── Cargo.toml                         # Workspace Rust v0.2.2 (default-members = plume-core)
 ├── crates/
 │   └── plume-core/                    # Moteur Rust pur : prompts, Gemini, balisage, typo FR, diff, updater, pont HTTP
 │       └── src/

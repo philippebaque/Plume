@@ -9,14 +9,30 @@ const DEFAULT_SETTINGS = {
   providerMode: "auto", // "auto" | "bridge" | "direct"
   bridgePort: 47831,
   geminiApiKey: "",
-  model: "gemini-2.5-flash",
+  model: "gemini-3.5-flash-lite",
   preserveMarkup: true,
   showFloatingPill: true,
 };
 
+function normalizeModelName(name) {
+  const stripped = String(name || "").trim().replace(/^models\//, "");
+  if (
+    !stripped ||
+    stripped === "gemini-2.5-flash" ||
+    stripped === "gemini-2.5-pro" ||
+    stripped === "gemini-2.0-flash"
+  ) {
+    return "gemini-3.5-flash-lite";
+  }
+  if (stripped === "gemini-3.5-flash") return "gemini-3.6-flash";
+  return stripped;
+}
+
 async function getSettings() {
   const stored = await chrome.storage.local.get(DEFAULT_SETTINGS);
-  return { ...DEFAULT_SETTINGS, ...stored };
+  const merged = { ...DEFAULT_SETTINGS, ...stored };
+  merged.model = normalizeModelName(merged.model);
+  return merged;
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -122,7 +138,7 @@ async function callGeminiDirect(settings, request) {
       "Aucune clé API Gemini configurée. Ouvrez les options de l'extension Plume ou lancez l'app desktop."
     );
   }
-  const model = (settings.model || "gemini-2.5-flash").replace(/^models\//, "");
+  const model = normalizeModelName(settings.model);
   const effectiveMarkup =
     request.markup && request.markup !== "auto"
       ? request.markup
@@ -144,8 +160,6 @@ async function callGeminiDirect(settings, request) {
       },
     ],
     generationConfig: {
-      temperature:
-        request.mode === "strict" ? 0.1 : request.mode === "style_check" ? 0.25 : 0.45,
       responseMimeType: "application/json",
       responseSchema: buildResponseSchema(request.mode),
     },
