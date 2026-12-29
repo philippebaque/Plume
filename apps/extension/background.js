@@ -10,6 +10,7 @@ const DEFAULT_SETTINGS = {
   bridgePort: 47831,
   geminiApiKey: "",
   model: "gemini-3.5-flash-lite",
+  thinkingLevel: "low",
   preserveMarkup: true,
   showFloatingPill: true,
 };
@@ -162,6 +163,11 @@ async function callGeminiDirect(settings, request) {
     generationConfig: {
       responseMimeType: "application/json",
       responseSchema: buildResponseSchema(request.mode),
+      thinkingConfig: {
+        thinkingLevel: ["low", "medium", "high"].includes(settings.thinkingLevel)
+          ? settings.thinkingLevel
+          : "low",
+      },
     },
   };
 

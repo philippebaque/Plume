@@ -8,7 +8,7 @@ use crate::diff::compute_word_diff;
 use crate::markup::{resolve_markup, verify_markup_integrity};
 use crate::prompts::{build_response_schema, build_system_instruction};
 use crate::types::{
-    CorrectionItem, ProcessRequest, ProcessResponse, ReformulationItem, TaskMode,
+    CorrectionItem, ProcessRequest, ProcessResponse, ReformulationItem, ThinkingLevel,
 };
 use crate::PlumeError;
 
@@ -20,6 +20,7 @@ pub struct GeminiClient {
     http: Client,
     api_key: String,
     default_model: String,
+    default_thinking_level: ThinkingLevel,
 }
 
 #[derive(Debug, Deserialize)]
@@ -65,14 +66,20 @@ struct ModelPayload {
 impl GeminiClient {
     pub fn new(api_key: impl Into<String>, default_model: impl Into<String>) -> Self {
         let http = Client::builder()
-            .timeout(Duration::from_secs(45))
+            .timeout(Duration::from_secs(60))
             .build()
             .unwrap_or_default();
         Self {
             http,
             api_key: api_key.into().trim().to_string(),
             default_model: normalize_model_name(&default_model.into()),
+            default_thinking_level: ThinkingLevel::default(),
         }
+    }
+
+    pub fn with_thinking_level(mut self, level: ThinkingLevel) -> Self {
+        self.default_thinking_level = level;
+        self
     }
 
     pub fn has_api_key(&self) -> bool {
@@ -94,6 +101,7 @@ impl GeminiClient {
             .filter(|m| !m.trim().is_empty())
             .map(normalize_model_name)
             .unwrap_or_else(|| self.default_model.clone());
+        let thinking_level = req.thinking_level.unwrap_or(self.default_thinking_level);
 
         let effective_markup = resolve_markup(&req.text, req.markup);
         let system_instruction = build_system_instruction(
@@ -119,7 +127,10 @@ impl GeminiClient {
             }],
             "generationConfig": {
                 "responseMimeType": "application/json",
-                "responseSchema": response_schema
+                "responseSchema": response_schema,
+                "thinkingConfig": {
+                    "thinkingLevel": thinking_level.as_api_str()
+                }
             }
         });
 

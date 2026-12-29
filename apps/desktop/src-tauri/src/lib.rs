@@ -6,7 +6,8 @@ use std::sync::{Arc, RwLock};
 
 use plume_core::{
     app_info, check_for_updates, load_config, process_local_typography, save_config, serve_bridge,
-    AppInfo, GeminiClient, MarkupFormat, PlumeConfig, ProcessRequest, ProcessResponse, UpdateInfo,
+    AppInfo, GeminiClient, MarkupFormat, PlumeConfig, ProcessRequest, ProcessResponse,
+    ThinkingLevel, UpdateInfo,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -26,6 +27,7 @@ struct ConfigSummary {
     has_api_key: bool,
     api_key_masked: String,
     model: String,
+    thinking_level: ThinkingLevel,
     shortcut: String,
     shortcut_style: String,
     shortcut_reformulate: String,
@@ -57,6 +59,7 @@ fn to_summary(cfg: &PlumeConfig, autostart_enabled: bool) -> ConfigSummary {
         has_api_key: !cfg.gemini_api_key.trim().is_empty(),
         api_key_masked: mask_key(&cfg.gemini_api_key),
         model: cfg.model.clone(),
+        thinking_level: cfg.thinking_level,
         shortcut: cfg.shortcut.clone(),
         shortcut_style: cfg.shortcut_style.clone(),
         shortcut_reformulate: cfg.shortcut_reformulate.clone(),
@@ -115,6 +118,7 @@ fn update_config(
     state: State<'_, AppState>,
     new_api_key: Option<String>,
     model: Option<String>,
+    thinking_level: Option<ThinkingLevel>,
     shortcut: Option<String>,
     shortcut_style: Option<String>,
     shortcut_reformulate: Option<String>,
@@ -138,6 +142,9 @@ fn update_config(
             if !m.trim().is_empty() {
                 cfg.model = m.trim().to_string();
             }
+        }
+        if let Some(level) = thinking_level {
+            cfg.thinking_level = level;
         }
         if let Some(s) = shortcut {
             if !s.trim().is_empty() && cfg.shortcut != s.trim() {
@@ -208,7 +215,8 @@ async fn process_text(
     request: ProcessRequest,
 ) -> Result<ProcessResponse, String> {
     let cfg = state.config.read().expect("config lock").clone();
-    let client = GeminiClient::new(cfg.gemini_api_key, cfg.model);
+    let client = GeminiClient::new(cfg.gemini_api_key, cfg.model)
+        .with_thinking_level(cfg.thinking_level);
     client.process(&request).await.map_err(|e| e.to_string())
 }
 

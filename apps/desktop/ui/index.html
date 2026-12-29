@@ -199,7 +199,7 @@
 
     <!-- Pied de page discret : version, date et auteur -->
     <footer class="app-footer">
-      <span id="footer-version">Plume v0.2.2 · 2026-12-29</span>
+      <span id="footer-version">Plume v0.2.3 · 2026-12-29</span>
       <span class="footer-sep" aria-hidden="true">·</span>
       <span id="footer-author">Philippe BAQUE - philippe@baque.fr</span>
       <button id="btn-footer-updates" class="footer-link" type="button">Vérifier les mises à jour</button>
@@ -232,8 +232,19 @@
             <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (rapide, économique, recommandé)</option>
             <option value="gemini-3.6-flash">gemini-3.6-flash (équilibré)</option>
             <option value="gemini-3.8-flash">gemini-3.8-flash (relecture fine)</option>
-            <option value="gemini-helium">gemini-helium (dernier modèle polyvalent)</option>
+            <option value="gemini-helium">gemini-helium (Helium — polyvalent)</option>
+            <option value="gemini-4-neon">gemini-4-neon (Neon — analyse approfondie, offre payante API)</option>
           </select>
+        </div>
+
+        <div class="field">
+          <label for="cfg-thinking-level">Niveau de réflexion</label>
+          <select id="cfg-thinking-level">
+            <option value="low">Bas — Rapide et efficace (recommandé)</option>
+            <option value="medium">Moyen — Équilibré</option>
+            <option value="high">Élevé — Très poussé</option>
+          </select>
+          <small class="field-hint">Un niveau plus élevé améliore l’analyse fine mais augmente la latence et la consommation de jetons.</small>
         </div>
 
         <div class="section-divider">Raccourcis globaux (macOS / Windows)</div>
@@ -284,7 +295,7 @@
 
         <div class="update-box">
           <div class="update-box-row">
-            <span id="settings-update-status" class="field-hint">Version actuelle : v0.2.2 (2026-12-29)</span>
+            <span id="settings-update-status" class="field-hint">Version actuelle : v0.2.3 (2026-12-29)</span>
             <button id="btn-settings-check-update" type="button" class="secondary-btn compact-btn">Vérifier</button>
           </div>
         </div>
@@ -366,7 +377,7 @@
         <section class="help-section about-card">
           <div class="about-row">
             <strong>Version</strong>
-            <span id="about-version">v0.2.2</span>
+            <span id="about-version">v0.2.3</span>
           </div>
           <div class="about-row">
             <strong>Date de version</strong>

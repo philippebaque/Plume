@@ -47,6 +47,7 @@ async fn health_handler(State(state): State<BridgeState>) -> Json<Value> {
         "release_date": crate::APP_RELEASE_DATE,
         "author": crate::APP_AUTHOR,
         "model": cfg.model,
+        "thinking_level": cfg.thinking_level,
         "has_api_key": !cfg.gemini_api_key.trim().is_empty(),
     }))
 }
@@ -56,7 +57,8 @@ async fn process_handler(
     Json(req): Json<ProcessRequest>,
 ) -> Result<Json<crate::types::ProcessResponse>, (StatusCode, Json<Value>)> {
     let cfg = state.config.read().expect("config lock").clone();
-    let client = GeminiClient::new(cfg.gemini_api_key, cfg.model);
+    let client = GeminiClient::new(cfg.gemini_api_key, cfg.model)
+        .with_thinking_level(cfg.thinking_level);
     client.process(&req).await.map(Json).map_err(|err| {
         let code = match err {
             crate::PlumeError::EmptyInput => StatusCode::BAD_REQUEST,

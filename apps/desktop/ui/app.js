@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.2.2",
+    version: "0.2.3",
     release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -92,6 +92,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     cfgApiKey: document.getElementById("cfg-api-key"),
     cfgKeyStatus: document.getElementById("cfg-key-status"),
     cfgModel: document.getElementById("cfg-model"),
+    cfgThinkingLevel: document.getElementById("cfg-thinking-level"),
     cfgShortcut: document.getElementById("cfg-shortcut"),
     cfgShortcutStyle: document.getElementById("cfg-shortcut-style"),
     cfgShortcutReformulate: document.getElementById("cfg-shortcut-reformulate"),
@@ -642,6 +643,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       applyAppInfo(info);
       el.cfgModel.value = cfg.model || "gemini-3.5-flash-lite";
       if (!el.cfgModel.value) el.cfgModel.value = "gemini-3.5-flash-lite";
+      el.cfgThinkingLevel.value = cfg.thinking_level || "low";
+      if (!el.cfgThinkingLevel.value) el.cfgThinkingLevel.value = "low";
       el.cfgShortcut.value = cfg.shortcut || "CommandOrControl+Shift+E";
       el.cfgShortcutStyle.value = cfg.shortcut_style || "CommandOrControl+Shift+Y";
       el.cfgShortcutReformulate.value = cfg.shortcut_reformulate || "CommandOrControl+Shift+R";
@@ -789,6 +792,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       await invoke("update_config", {
         newApiKey: el.cfgApiKey.value.trim() || null,
         model: el.cfgModel.value,
+        thinkingLevel: el.cfgThinkingLevel.value,
         shortcut: el.cfgShortcut.value.trim(),
         shortcutStyle: el.cfgShortcutStyle.value.trim(),
         shortcutReformulate: el.cfgShortcutReformulate.value.trim(),

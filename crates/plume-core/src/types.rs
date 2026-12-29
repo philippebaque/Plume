@@ -127,6 +127,37 @@ pub struct DiffSegment {
     pub text: String,
 }
 
+/// Niveau de réflexion (reasoning) pour les modèles Gemini 3.x / 4.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ThinkingLevel {
+    /// Rapide et économique (recommandé pour la correction interactive).
+    #[default]
+    Low,
+    /// Équilibré entre vitesse et profondeur d'analyse.
+    Medium,
+    /// Très poussé (plus lent et consomme davantage de jetons).
+    High,
+}
+
+impl ThinkingLevel {
+    pub fn as_api_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+        }
+    }
+
+    pub fn label_fr(self) -> &'static str {
+        match self {
+            Self::Low => "Bas (Rapide et efficace)",
+            Self::Medium => "Moyen (Équilibré)",
+            Self::High => "Élevé (Très poussé)",
+        }
+    }
+}
+
 /// Requête d'analyse envoyée à `plume-core`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProcessRequest {
@@ -144,6 +175,9 @@ pub struct ProcessRequest {
     /// Modèle Gemini à utiliser (surcharge optionnelle de la config).
     #[serde(default)]
     pub model: Option<String>,
+    /// Niveau de réflexion Gemini (surcharge optionnelle de la config).
+    #[serde(default)]
+    pub thinking_level: Option<ThinkingLevel>,
 }
 
 fn default_true() -> bool {
@@ -177,6 +211,9 @@ pub struct PlumeConfig {
     pub gemini_api_key: String,
     #[serde(default = "default_model")]
     pub model: String,
+    /// Niveau de réflexion (Bas / Moyen / Élevé) envoyé à Gemini.
+    #[serde(default)]
+    pub thinking_level: ThinkingLevel,
     /// Raccourci global pour capturer et corriger la sélection (mode strict).
     #[serde(default = "default_shortcut")]
     pub shortcut: String,
@@ -229,6 +266,7 @@ impl Default for PlumeConfig {
         Self {
             gemini_api_key: std::env::var("GEMINI_API_KEY").unwrap_or_default(),
             model: default_model(),
+            thinking_level: ThinkingLevel::default(),
             shortcut: default_shortcut(),
             shortcut_style: default_shortcut_style(),
             shortcut_reformulate: default_shortcut_reformulate(),

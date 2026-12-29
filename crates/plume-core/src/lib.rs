@@ -124,6 +124,13 @@ mod tests {
             gemini::normalize_model_name("gemini-helium"),
             "gemini-helium"
         );
+        assert_eq!(
+            gemini::normalize_model_name("gemini-4-neon"),
+            "gemini-4-neon"
+        );
+        assert_eq!(ThinkingLevel::default().as_api_str(), "low");
+        assert_eq!(ThinkingLevel::Medium.as_api_str(), "medium");
+        assert_eq!(ThinkingLevel::High.as_api_str(), "high");
     }
 
     #[test]
