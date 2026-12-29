@@ -1,6 +1,6 @@
 # Plume — Correcteur & reformulation française
 
-**Version :** `v0.2.4` · **Date de version :** `2026-12-29`  
+**Version :** `v0.2.5` · **Date de version :** `2026-12-29`  
 **Auteur :** Philippe BAQUE - philippe@baque.fr
 
 Application de bureau (**Rust + Tauri 2**, présente dans le **Dock et la barre des menus macOS**, ainsi que dans la **zone de notification Windows**) accompagnée d'une **extension Chrome (Manifest V3)** pour corriger l'orthographe, la grammaire, la conjugaison, la ponctuation et la typographie française, et proposer des reformulations ciblées via **Google Gemini**.
@@ -20,10 +20,11 @@ Le but de **Plume** est d'offrir un **assistant de relecture et d'amélioration 
 ## Usage au quotidien
 
 1. **Corriger un texte ou une sélection :** sélectionnez du texte dans une application et utilisez un raccourci global (`⌘/Ctrl + Shift + E`, `Y` ou `R`), ou collez-le dans Plume.
-2. **Choisir le bon mode :** *Correction stricte* (nettoyage pur), *Style & lourdeurs* (alertes et alternatives entre parenthèses sans réécrire) ou *Reformuler* (*Plus clair* par défaut, plus 5 registres optionnels).
-3. **Changer de modèle ou de niveau de réflexion :** cliquez directement sur la pastille du modèle affichée en haut du volet résultat (ex. `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-helium`, `gemini-4-neon`) ou ajustez le niveau de réflexion (*Bas / Moyen / Élevé*) dans **Réglages**.
-4. **Consulter les outils de langue :** utilisez les onglets verticaux à droite de la fenêtre (**Conjugaison**, **Synonymes**, **Antonymes**, **Étymologie**) pour ouvrir un pop-up dédié (avec guide **Usage des temps** disponible hors-ligne).
-5. **Appliquer en un clic :** copiez le résultat, remplacez directement votre sélection dans l'application d'origine, ou passez par l'extension Chrome (`Alt + Shift + P / Y / R` ou clic droit).
+2. **Menu clic droit (Services macOS) :** dans **Mail**, **Notes**, **Safari** ou toute app macOS, sélectionnez un mot ou une phrase puis faites **Clic droit → Services → Plume — Corriger / Style & lourdeurs / Reformuler / Conjugaison / Synonymes / Antonymes / Étymologie**. Plume s'ouvre directement sur l'action demandée sans passer par le presse-papiers. *(Sur Windows, utilisez les raccourcis globaux `Ctrl+Shift+E/Y/R` ou le clic droit de l'extension Chrome/Edge, Windows ne proposant pas d'équivalent système aux Services macOS.)*
+3. **Choisir le bon mode :** *Correction stricte* (nettoyage pur), *Style & lourdeurs* (alertes et alternatives entre parenthèses sans réécrire) ou *Reformuler* (*Plus clair* par défaut, plus 5 registres optionnels).
+4. **Changer de modèle ou de niveau de réflexion :** cliquez directement sur la pastille du modèle affichée en haut du volet résultat (ex. `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-helium`, `gemini-4-neon`) ou ajustez le niveau de réflexion (*Bas / Moyen / Élevé*) dans **Réglages**.
+5. **Consulter les outils de langue :** utilisez les onglets verticaux à droite de la fenêtre (**Conjugaison**, **Synonymes**, **Antonymes**, **Étymologie**) pour ouvrir un pop-up dédié (avec guide **Usage des temps** disponible hors-ligne).
+6. **Appliquer en un clic :** copiez le résultat, remplacez directement votre sélection dans l'application d'origine, ou passez par l'extension Chrome (`Alt + Shift + P / Y / R` ou clic droit).
 
 ## Modes de relecture intégrés
 
@@ -68,7 +69,7 @@ Les instructions Gemini reproduisent fidèlement trois pratiques dédiées à un
 
 ```text
 .
-├── Cargo.toml                         # Workspace Rust v0.2.4 (default-members = plume-core)
+├── Cargo.toml                         # Workspace Rust v0.2.5 (default-members = plume-core)
 ├── crates/
 │   └── plume-core/                    # Moteur Rust pur : prompts, Gemini, balisage, typo FR, lexique, diff, updater, pont HTTP
 │       └── src/

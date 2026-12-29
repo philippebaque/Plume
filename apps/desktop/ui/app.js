@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.2.4",
+    version: "0.2.5",
     release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -938,6 +938,12 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         /* ignore */
       }
     });
+    listen("plume://lexicon-action", (event) => {
+      const payload = event.payload;
+      if (payload && typeof payload === "object" && payload.kind && LEXICON_META[payload.kind]) {
+        openLexicon(payload.kind, payload.word || "");
+      }
+    });
     listen("plume://open-settings", () => openSettings());
     listen("plume://open-help", () => openHelp());
     listen("plume://check-updates", () => {
@@ -947,6 +953,24 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     listen("plume://update-available", (event) => {
       if (event.payload) showUpdateAvailable(event.payload);
     });
+  }
+
+  async function consumePendingServiceAction() {
+    if (!isTauri) return;
+    try {
+      const pending = await invoke("take_pending_service");
+      if (!pending || !pending.action || !pending.text) return;
+      if (MODE_META[pending.action]) {
+        setMode(pending.action);
+        el.input.value = pending.text;
+        updateInputStats();
+        runGemini();
+      } else if (LEXICON_META[pending.action]) {
+        openLexicon(pending.action, pending.text);
+      }
+    } catch {
+      /* ignore */
+    }
   }
 
   // Liens externes (Google AI Studio, etc.) ouverts dans le navigateur par défaut
@@ -1169,7 +1193,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     return "";
   }
 
-  function openLexicon(kind) {
+  function openLexicon(kind, forcedWord = "") {
     closeSettings();
     closeHelp();
     currentLexKind = kind;
@@ -1177,7 +1201,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     lexEl.backdrop.setAttribute("aria-hidden", "false");
     updateLexiconTabsUI();
 
-    const prefill = selectedWordFromEditor();
+    const prefill = String(forcedWord || "").trim() || selectedWordFromEditor();
     if (prefill) {
       lexEl.input.value = prefill;
       runLexiconLookup();
@@ -1409,5 +1433,5 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     document.documentElement.dataset.theme = "dark";
   }
   updateInputStats();
-  loadSettings();
+  loadSettings().finally(consumePendingServiceAction);
 })();

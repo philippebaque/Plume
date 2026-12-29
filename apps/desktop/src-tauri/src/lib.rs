@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod macos_services;
 mod selection;
 mod tray;
 
@@ -219,6 +221,19 @@ fn set_model(state: State<'_, AppState>, model: String) -> Result<String, String
 }
 
 #[tauri::command]
+fn take_pending_service() -> Option<serde_json::Value> {
+    #[cfg(target_os = "macos")]
+    {
+        return macos_services::mark_ready_and_take_pending()
+            .and_then(|item| serde_json::to_value(item).ok());
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
+#[tauri::command]
 async fn process_text(
     state: State<'_, AppState>,
     request: ProcessRequest,
@@ -359,7 +374,10 @@ pub fn run() {
         .setup(move |app| {
             // Sur macOS, Plume apparaît dans le Dock tout en restant accessible depuis la barre des menus.
             #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Regular);
+            {
+                app.set_activation_policy(tauri::ActivationPolicy::Regular);
+                macos_services::register(app.handle().clone());
+            }
 
             tray::setup_tray(app.handle())?;
 
@@ -407,6 +425,7 @@ pub fn run() {
             get_config,
             update_config,
             set_model,
+            take_pending_service,
             process_text,
             lookup_lexicon,
             check_local_typography,

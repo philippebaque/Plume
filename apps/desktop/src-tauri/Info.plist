@@ -4,5 +4,134 @@
 <dict>
     <key>NSAppleEventsUsageDescription</key>
     <string>Plume a besoin d'envoyer Cmd+C / Cmd+V pour lire et remplacer le texte sélectionné dans vos applications.</string>
+    <key>NSServices</key>
+    <array>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
+                <string>Plume — Corriger</string>
+            </dict>
+            <key>NSMessage</key>
+            <string>plumeStrict</string>
+            <key>NSPortName</key>
+            <string>Plume</string>
+            <key>NSSendTypes</key>
+            <array>
+                <string>public.utf8-plain-text</string>
+                <string>NSStringPboardType</string>
+            </array>
+            <key>NSRequiredContext</key>
+            <dict/>
+        </dict>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
+                <string>Plume — Style &amp; lourdeurs</string>
+            </dict>
+            <key>NSMessage</key>
+            <string>plumeStyleCheck</string>
+            <key>NSPortName</key>
+            <string>Plume</string>
+            <key>NSSendTypes</key>
+            <array>
+                <string>public.utf8-plain-text</string>
+                <string>NSStringPboardType</string>
+            </array>
+            <key>NSRequiredContext</key>
+            <dict/>
+        </dict>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
+                <string>Plume — Reformuler</string>
+            </dict>
+            <key>NSMessage</key>
+            <string>plumeReformulate</string>
+            <key>NSPortName</key>
+            <string>Plume</string>
+            <key>NSSendTypes</key>
+            <array>
+                <string>public.utf8-plain-text</string>
+                <string>NSStringPboardType</string>
+            </array>
+            <key>NSRequiredContext</key>
+            <dict/>
+        </dict>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
+                <string>Plume — Conjugaison</string>
+            </dict>
+            <key>NSMessage</key>
+            <string>plumeConjugation</string>
+            <key>NSPortName</key>
+            <string>Plume</string>
+            <key>NSSendTypes</key>
+            <array>
+                <string>public.utf8-plain-text</string>
+                <string>NSStringPboardType</string>
+            </array>
+            <key>NSRequiredContext</key>
+            <dict/>
+        </dict>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
+                <string>Plume — Synonymes</string>
+            </dict>
+            <key>NSMessage</key>
+            <string>plumeSynonyms</string>
+            <key>NSPortName</key>
+            <string>Plume</string>
+            <key>NSSendTypes</key>
+            <array>
+                <string>public.utf8-plain-text</string>
+                <string>NSStringPboardType</string>
+            </array>
+            <key>NSRequiredContext</key>
+            <dict/>
+        </dict>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
+                <string>Plume — Antonymes</string>
+            </dict>
+            <key>NSMessage</key>
+            <string>plumeAntonyms</string>
+            <key>NSPortName</key>
+            <string>Plume</string>
+            <key>NSSendTypes</key>
+            <array>
+                <string>public.utf8-plain-text</string>
+                <string>NSStringPboardType</string>
+            </array>
+            <key>NSRequiredContext</key>
+            <dict/>
+        </dict>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict>
+                <key>default</key>
+                <string>Plume — Étymologie</string>
+            </dict>
+            <key>NSMessage</key>
+            <string>plumeEtymology</string>
+            <key>NSPortName</key>
+            <string>Plume</string>
+            <key>NSSendTypes</key>
+            <array>
+                <string>public.utf8-plain-text</string>
+                <string>NSStringPboardType</string>
+            </array>
+            <key>NSRequiredContext</key>
+            <dict/>
+        </dict>
+    </array>
 </dict>
 </plist>
