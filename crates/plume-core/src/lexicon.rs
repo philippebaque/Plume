@@ -160,6 +160,9 @@ pub struct LexiconResponse {
     #[serde(default)]
     pub etymology: Option<EtymologyData>,
     pub provider: String,
+    /// Historique des tentatives et bascules de modèles effectuées pour cette recherche.
+    #[serde(default)]
+    pub attempts: Vec<crate::types::ProviderAttempt>,
 }
 
 fn encode_url_component(input: &str) -> String {

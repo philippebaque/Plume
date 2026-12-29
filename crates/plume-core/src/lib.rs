@@ -15,7 +15,8 @@ use thiserror::Error;
 pub use config::{config_path, load_config, save_config};
 pub use diff::compute_word_diff;
 pub use fallback::{
-    build_groq_model_chain, format_fallback_error, normalize_schema_types, FallbackConfig,
+    build_groq_model_chain, call_openai_compatible_json_detailed, format_fallback_error,
+    normalize_schema_types, short_fallback_reason, FallbackCallError, FallbackConfig,
     FallbackProvider, DEFAULT_GROQ_MODEL, DEFAULT_MISTRAL_MODEL,
 };
 pub use gemini::GeminiClient;
@@ -71,6 +72,16 @@ pub fn process_local_typography(text: &str, requested_markup: MarkupFormat) -> P
         diff,
         warnings,
         provider: "local:typographie".to_string(),
+        attempts: vec![ProviderAttempt {
+            provider: "Local".to_string(),
+            model: "typographie".to_string(),
+            tier: "local".to_string(),
+            attempt: 1,
+            status: "ok".to_string(),
+            code: None,
+            elapsed_ms: 0,
+            detail: "OK (hors-ligne)".to_string(),
+        }],
     }
 }
 
@@ -332,5 +343,28 @@ mod tests {
         assert!(diff.iter().any(|s| s.kind == DiffKind::Delete));
         assert!(diff.iter().any(|s| s.kind == DiffKind::Insert));
         assert!(diff.iter().any(|s| s.kind == DiffKind::Equal && s.text.contains("vais au")));
+    }
+
+    #[test]
+    fn provider_attempts_and_short_reasons() {
+        assert_eq!(short_fallback_reason(503, "high demand"), "503 surchargé");
+        assert_eq!(short_fallback_reason(402, "credits"), "402 crédits");
+        assert_eq!(short_fallback_reason(429, "quota"), "429 quota");
+        assert_eq!(short_fallback_reason(504, "deadline"), "504 timeout");
+        assert_eq!(short_fallback_reason(400, "model deprecated"), "déprécié");
+
+        let resp = process_local_typography("Bonjour!", MarkupFormat::Auto);
+        assert_eq!(resp.attempts.len(), 1);
+        assert_eq!(resp.attempts[0].provider, "Local");
+        assert_eq!(resp.attempts[0].status, "ok");
+
+        // Vérifie la rétrocompatibilité serde quand `attempts` est absent.
+        let json = serde_json::json!({
+            "word": "plume",
+            "kind": "dictionary",
+            "provider": "gemini:gemini-3.5-flash-lite"
+        });
+        let lex: LexiconResponse = serde_json::from_value(json).unwrap();
+        assert!(lex.attempts.is_empty());
     }
 }

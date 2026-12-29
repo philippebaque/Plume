@@ -1,6 +1,6 @@
 # Plume — Correcteur & reformulation française
 
-**Version :** `v0.3.0` · **Date de version :** `2026-12-29`  
+**Version :** `v0.3.1` · **Date de version :** `2026-12-29`  
 **Auteur :** Philippe BAQUE - philippe@baque.fr
 
 Application de bureau (**Rust + Tauri 2**, présente dans le **Dock et la barre des menus macOS**, ainsi que dans la **zone de notification Windows**) accompagnée d'une **extension Chrome (Manifest V3)** pour corriger l'orthographe, la grammaire, la conjugaison, la ponctuation et la typographie française, et proposer des reformulations ciblées via **Google Gemini**, avec une **chaîne de secours automatique à 2 niveaux (Mistral AI → Groq)** pour réduire la latence et contourner les surcharges (`503`).
@@ -14,10 +14,10 @@ Le but de **Plume** est d'offrir un **assistant de relecture et d'amélioration 
 - **Respecte votre style :** contrairement à un chatbot classique qui réécrit vos phrases « à sa sauce », Plume applique des consignes strictes de correcteur professionnel, liste chaque modification et montre un *diff* mot-à-mot.
 - **Protège vos documents techniques :** préserve intact le balisage **Markdown**, **LaTeX** et **HTML** en ne corrigeant que le texte visible.
 - **Outil de langue tout-en-un :** combine correction, détection de lourdeurs, reformulation ciblée, **dictionnaire structuré** (style Larousse / Le Robert avec liens vers les sources), **conjugaison complète avec explication de l'usage des temps en français**, **synonymes**, **antonymes** et **étymologie** (uniquement quand elle éclaire le sens ou l'orthographe).
-- **Rapide et résilient (v0.3.0) :** seul le ton **Plus clair** est activé par défaut pour des réponses plus rapides (les 5 autres tons s'activent en un clic), la typographie française de base fonctionne **hors-ligne**, et en cas de surcharge (`503`), Plume **relance rapidement Gemini** puis bascule automatiquement vers **Mistral AI** (`mistral-small-latest`) puis **Groq** (`openai/gpt-oss-120b`).
+- **Rapide et résilient (v0.3.1) :** seul le ton **Plus clair** est activé par défaut pour des réponses plus rapides (les 5 autres tons s'activent en un clic), la typographie française de base fonctionne **hors-ligne**, et en cas de surcharge (`503`) ou de *timeout*, Plume **relance rapidement Gemini** puis bascule automatiquement vers **Mistral AI** (`mistral-small-latest`) puis **Groq** (`openai/gpt-oss-120b`).
 - **Respectueux de la vie privée :** vos clés API (Gemini, Mistral AI, Groq) restent stockées localement (`0600` sous Unix) et aucun serveur tiers n'est interposé.
 
-## Chaîne de secours & réduction de latence (`v0.3.0`)
+## Chaîne de secours & trace en direct (`v0.3.1`)
 
 Pour éviter les blocages dus aux pics de charge Gemini (`503 Service Unavailable`), Plume intègre une **chaîne de bascule directe à 2 niveaux** (applicable aussi bien à la correction/reformulation qu'aux outils de langue — Dictionnaire, Conjugaison, Synonymes, Antonymes, Étymologie — et à l'extension Chrome) :
 
@@ -31,10 +31,10 @@ flowchart LR
     Q -- "Succès" --> R3["Réponse + pastille « secours : Groq »"]
 ```
 
-- **Principal — Google Gemini :** lorsque Mistral ou Groq sont configurés, Plume réduit volontairement le temps d'attente sur Gemini (2 tentatives rapides à 1 s + 1 modèle standard de secours à 600 ms, sans jamais basculer vers `gemini-4-neon`) afin de réduire la latence globale.
+- **Principal — Google Gemini :** lorsque Mistral ou Groq sont configurés, Plume réduit volontairement le temps d'attente sur Gemini (délai maximal de 20 s par tentative, 2 tentatives rapides à 1 s + 1 modèle standard de secours à 600 ms, sans jamais basculer vers `gemini-4-neon`) afin de réduire la latence globale.
 - **Secours 1 — Mistral AI (`mistral-small-latest`) :** préserve une excellente qualité d'orthographe, de grammaire et de typographie française.
 - **Secours 2 — Groq (`openai/gpt-oss-120b`) :** relais quasi instantané si Gemini et Mistral sont tous deux indisponibles ou limités. *(Note décembre 2026 : `llama-3.3-70b-versatile` ayant été retiré des offres gratuites/développeur le 16 août 2026, Plume utilise par défaut le remplaçant officiel **`openai/gpt-oss-120b`**, puis essaie automatiquement `openai/gpt-oss-20b` et `llama-3.3-70b-versatile` pour les comptes Enterprise.)*
-- **Transparence totale :** votre modèle préféré reste intact dans les réglages ; lorsqu'un secours répond, une pastille discrète (`secours : Mistral AI (…)` ou `secours : Groq (…)`) et un bandeau d'information s'affichent au-dessus du résultat.
+- **Transparence en entête (en direct) :** pendant et après chaque recherche (fenêtre principale **et** pop-up Dictionnaire/Conjugaison/Synonymes/Antonymes/Étymologie), une **pastille discrète en entête** affiche l'assistant sollicité, les éventuels *timeouts* ou erreurs (`503`, `402`, `429`), et les bascules vers le secours 1 ou 2 (ex. `Gemini (timeout 20s) → Mistral AI · mistral-small-latest ✓ · 21,8 s`). Un clic sur cette pastille déplie le détail chronologique de chaque tentative avec niveau et durée.
 
 ## Usage au quotidien
 
@@ -89,7 +89,7 @@ Les instructions reproduisent fidèlement trois pratiques dédiées à une relec
 
 ```text
 .
-├── Cargo.toml                         # Workspace Rust v0.3.0 (default-members = plume-core)
+├── Cargo.toml                         # Workspace Rust v0.3.1 (default-members = plume-core)
 ├── crates/
 │   └── plume-core/                    # Moteur Rust pur : prompts, Gemini, secours Mistral/Groq, balisage, typo FR, lexique, diff, updater, pont HTTP
 │       └── src/

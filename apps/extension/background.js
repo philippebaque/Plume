@@ -250,41 +250,92 @@ function cleanJsonFence(text) {
     .trim();
 }
 
-async function callOpenAiCompatibleJson(endpoint, label, apiKey, model, systemInstruction, responseSchema, userPrompt) {
+function shortHttpReason(status, apiMsg) {
+  const lower = String(apiMsg || "").toLowerCase();
+  if (status === 401) return "401 clé invalide";
+  if (status === 402) return "402 crédits";
+  if (status === 403) return "403 refusé";
+  if (status === 404) return "404 introuvable";
+  if (status === 429) return "429 quota";
+  if (status === 503) return "503 surchargé";
+  if (status === 504) return "504 timeout";
+  if (status === 500 || status === 502) return `${status} serveur`;
+  if (lower.includes("decommissioned") || lower.includes("deprecated")) return "déprécié";
+  return `HTTP ${status}`;
+}
+
+async function fetchWithTimeout(url, options, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callOpenAiCompatibleJson(
+  endpoint,
+  label,
+  apiKey,
+  model,
+  systemInstruction,
+  responseSchema,
+  userPrompt,
+  timeoutMs = 25000
+) {
   const schemaJson = JSON.stringify(normalizeSchemaTypes(responseSchema));
   const fullSystem = `${systemInstruction}\n\nRenvoie EXCLUSIVEMENT un objet JSON valide (sans texte ni balise Markdown autour) respectant exactement ce schéma :\n${schemaJson}`;
 
   let resp;
   try {
-    resp = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey.trim()}`,
-        "Content-Type": "application/json",
+    resp = await fetchWithTimeout(
+      endpoint,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey.trim()}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: fullSystem },
+            { role: "user", content: userPrompt },
+          ],
+          response_format: { type: "json_object" },
+          temperature: 0.2,
+        }),
       },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: fullSystem },
-          { role: "user", content: userPrompt },
-        ],
-        response_format: { type: "json_object" },
-        temperature: 0.2,
-      }),
-    });
-  } catch {
-    throw new Error(`Connexion impossible vers ${label} (${model}). Vérifiez votre connexion Internet.`);
+      timeoutMs
+    );
+  } catch (err) {
+    const isTimeout = err?.name === "AbortError";
+    const wrapped = new Error(
+      isTimeout
+        ? `Délai d’attente dépassé (${Math.round(timeoutMs / 1000)} s) vers ${label} (${model}).`
+        : `Connexion impossible vers ${label} (${model}). Vérifiez votre connexion Internet.`
+    );
+    wrapped.isTimeout = isTimeout;
+    wrapped.shortReason = isTimeout ? `timeout (${Math.round(timeoutMs / 1000)}s)` : "réseau";
+    throw wrapped;
   }
 
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
     const apiMsg = data?.error?.message || "";
-    throw new Error(formatFallbackError(label, resp.status, apiMsg, model));
+    const wrapped = new Error(formatFallbackError(label, resp.status, apiMsg, model));
+    wrapped.code = resp.status;
+    wrapped.isTimeout = resp.status === 504;
+    wrapped.shortReason = shortHttpReason(resp.status, apiMsg);
+    throw wrapped;
   }
 
   const content = data?.choices?.[0]?.message?.content || "";
   if (!content.trim()) {
-    throw new Error(`Réponse vide reçue de ${label} (${model}).`);
+    const wrapped = new Error(`Réponse vide reçue de ${label} (${model}).`);
+    wrapped.shortReason = "réponse vide";
+    throw wrapped;
   }
   return JSON.parse(cleanJsonFence(content));
 }
@@ -321,6 +372,7 @@ async function callGeminiDirect(settings, request) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const warnings = [];
   const errors = [];
+  const attempts = [];
 
   const finalize = (parsed, providerId) => ({
     mode: request.mode,
@@ -331,6 +383,7 @@ async function callGeminiDirect(settings, request) {
     reformulations: parsed.reformulations || [],
     warnings,
     provider: providerId,
+    attempts,
   });
 
   // Niveau 0 : Google Gemini (principal)
@@ -358,6 +411,7 @@ async function callGeminiDirect(settings, request) {
     const fullChain = [model, ...fallbackModels.filter((m) => m !== model)];
     // Fail fast toward Mistral/Groq when external fallbacks are configured.
     const chain = hasExternalFallback ? fullChain.slice(0, 2) : fullChain;
+    const perAttemptTimeoutMs = hasExternalFallback ? 20000 : 45000;
 
     const isRetryable = (status, msg) => {
       const lower = String(msg || "").toLowerCase();
@@ -382,13 +436,27 @@ async function callGeminiDirect(settings, request) {
     for (let mi = 0; mi < chain.length; mi++) {
       const candidate = chain[mi];
       const maxAttempts = mi === 0 ? (hasExternalFallback ? 2 : 3) : 1;
+      const tier = mi === 0 ? "principal" : "secours Gemini";
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         if (attempt > 0) await sleep(hasExternalFallback ? 1000 : attempt === 1 ? 2000 : 4000);
         else if (mi > 0) await sleep(hasExternalFallback ? 600 : 1000);
 
+        const rec = {
+          provider: "Gemini",
+          model: candidate,
+          tier,
+          attempt: attempt + 1,
+          status: "trying",
+          code: null,
+          elapsed_ms: 0,
+          detail: "",
+        };
+        attempts.push(rec);
+        const started = Date.now();
+
         let resp;
         try {
-          resp = await fetch(
+          resp = await fetchWithTimeout(
             `https://generativelanguage.googleapis.com/v1beta/models/${candidate}:generateContent`,
             {
               method: "POST",
@@ -397,18 +465,30 @@ async function callGeminiDirect(settings, request) {
                 "x-goog-api-key": geminiKey,
               },
               body: JSON.stringify(body),
-            }
+            },
+            perAttemptTimeoutMs
           );
-        } catch {
+        } catch (err) {
+          const isTimeout = err?.name === "AbortError";
+          rec.elapsed_ms = Date.now() - started;
+          rec.status = isTimeout ? "timeout" : "error";
+          rec.detail = isTimeout
+            ? `timeout (${Math.round(perAttemptTimeoutMs / 1000)}s)`
+            : "réseau";
           lastGeminiError = new Error(
-            `Connexion impossible vers Google Gemini (${candidate}). Vérifiez votre connexion Internet.`
+            isTimeout
+              ? `Délai d’attente dépassé (${Math.round(perAttemptTimeoutMs / 1000)} s) vers Google Gemini (${candidate}).`
+              : `Connexion impossible vers Google Gemini (${candidate}). Vérifiez votre connexion Internet.`
           );
           if (attempt + 1 < maxAttempts) continue;
           break;
         }
 
         const data = await resp.json().catch(() => ({}));
+        rec.elapsed_ms = Date.now() - started;
         if (resp.ok) {
+          rec.status = "ok";
+          rec.detail = "OK";
           const textPart = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
           const parsed = JSON.parse(cleanJsonFence(textPart));
           if (candidate !== model) {
@@ -420,6 +500,9 @@ async function callGeminiDirect(settings, request) {
         }
 
         const apiMsg = data?.error?.message || "";
+        rec.status = resp.status === 504 ? "timeout" : "error";
+        rec.code = resp.status;
+        rec.detail = shortHttpReason(resp.status, apiMsg);
         lastGeminiError = new Error(formatGeminiApiError(resp.status, apiMsg, candidate));
         if (isRetryable(resp.status, apiMsg) && attempt + 1 < maxAttempts) continue;
         if (shouldFallback(resp.status, apiMsg)) break;
@@ -433,6 +516,18 @@ async function callGeminiDirect(settings, request) {
 
   // Niveau 1 : Mistral AI (qualité française élevée)
   if (mistralKey) {
+    const rec = {
+      provider: "Mistral AI",
+      model: mistralModel,
+      tier: "secours 1",
+      attempt: 1,
+      status: "trying",
+      code: null,
+      elapsed_ms: 0,
+      detail: "",
+    };
+    attempts.push(rec);
+    const started = Date.now();
     try {
       const parsed = await callOpenAiCompatibleJson(
         MISTRAL_API_URL,
@@ -441,8 +536,12 @@ async function callGeminiDirect(settings, request) {
         mistralModel,
         systemInstruction,
         responseSchema,
-        userPrompt
+        userPrompt,
+        25000
       );
+      rec.elapsed_ms = Date.now() - started;
+      rec.status = "ok";
+      rec.detail = "OK";
       if (geminiKey) {
         warnings.push(
           `Gemini était temporairement indisponible : relais automatique assuré par Mistral AI (${mistralModel}).`
@@ -450,6 +549,10 @@ async function callGeminiDirect(settings, request) {
       }
       return finalize(parsed, `mistral:${mistralModel}`);
     } catch (err) {
+      rec.elapsed_ms = Date.now() - started;
+      rec.status = err?.isTimeout ? "timeout" : "error";
+      rec.code = err?.code || null;
+      rec.detail = err?.shortReason || "erreur";
       errors.push(err?.message || String(err));
     }
   }
@@ -458,7 +561,20 @@ async function callGeminiDirect(settings, request) {
   if (groqKey) {
     const groqChain = buildGroqModelChain(groqModel);
     let lastGroqError = null;
-    for (const candidate of groqChain) {
+    for (let gi = 0; gi < groqChain.length; gi++) {
+      const candidate = groqChain[gi];
+      const rec = {
+        provider: "Groq",
+        model: candidate,
+        tier: "secours 2",
+        attempt: gi + 1,
+        status: "trying",
+        code: null,
+        elapsed_ms: 0,
+        detail: "",
+      };
+      attempts.push(rec);
+      const started = Date.now();
       try {
         const parsed = await callOpenAiCompatibleJson(
           GROQ_API_URL,
@@ -467,8 +583,12 @@ async function callGeminiDirect(settings, request) {
           candidate,
           systemInstruction,
           responseSchema,
-          userPrompt
+          userPrompt,
+          20000
         );
+        rec.elapsed_ms = Date.now() - started;
+        rec.status = "ok";
+        rec.detail = "OK";
         if (geminiKey || mistralKey) {
           warnings.push(
             `Gemini/Mistral indisponibles : relais ultra rapide assuré par Groq (${candidate}).`
@@ -476,6 +596,10 @@ async function callGeminiDirect(settings, request) {
         }
         return finalize(parsed, `groq:${candidate}`);
       } catch (err) {
+        rec.elapsed_ms = Date.now() - started;
+        rec.status = err?.isTimeout ? "timeout" : "error";
+        rec.code = err?.code || null;
+        rec.detail = err?.shortReason || "erreur";
         lastGroqError = err?.message || String(err);
       }
     }

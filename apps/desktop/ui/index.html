@@ -66,6 +66,16 @@
           </svg>
         </button>
       </div>
+
+      <!-- Trace discrète en entête : assistant utilisé, tentatives, timeouts et bascules -->
+      <div id="main-trace-wrap" class="provider-trace-wrap hidden" aria-live="polite">
+        <button id="main-trace-btn" type="button" class="provider-trace-pill" aria-expanded="false" title="Cliquer pour voir le détail des tentatives et durées">
+          <span class="trace-dot" aria-hidden="true"></span>
+          <span id="main-trace-text" class="trace-text"></span>
+          <span class="trace-caret" aria-hidden="true">▾</span>
+        </button>
+        <div id="main-trace-details" class="provider-trace-details hidden" role="region" aria-label="Détail des tentatives IA"></div>
+      </div>
     </header>
 
     <!-- Barre d'outils de langue (déplacée sous Correction stricte / Style & lourdeurs / Reformuler) -->
@@ -232,7 +242,7 @@
 
     <!-- Pied de page discret : version, date et auteur -->
     <footer class="app-footer">
-      <span id="footer-version">Plume v0.3.0 · 2026-12-29</span>
+      <span id="footer-version">Plume v0.3.1 · 2026-12-29</span>
       <span class="footer-sep" aria-hidden="true">·</span>
       <span id="footer-author">Philippe BAQUE - philippe@baque.fr</span>
       <button id="btn-footer-updates" class="footer-link" type="button">Vérifier les mises à jour</button>
@@ -359,7 +369,7 @@
 
         <div class="update-box">
           <div class="update-box-row">
-            <span id="settings-update-status" class="field-hint">Version actuelle : v0.3.0 (2026-12-29)</span>
+            <span id="settings-update-status" class="field-hint">Version actuelle : v0.3.1 (2026-12-29)</span>
             <button id="btn-settings-check-update" type="button" class="secondary-btn compact-btn">Vérifier</button>
           </div>
         </div>
@@ -479,7 +489,7 @@
         <section class="help-section about-card">
           <div class="about-row">
             <strong>Version</strong>
-            <span id="about-version">v0.3.0</span>
+            <span id="about-version">v0.3.1</span>
           </div>
           <div class="about-row">
             <strong>Date de version</strong>
@@ -508,6 +518,15 @@
           <span id="lexicon-provider" class="meta-pill hidden"></span>
         </div>
         <button id="btn-close-lexicon" class="icon-btn" type="button" aria-label="Fermer le pop-up">✕</button>
+      </div>
+
+      <div id="lexicon-trace-wrap" class="provider-trace-wrap in-modal hidden" aria-live="polite">
+        <button id="lexicon-trace-btn" type="button" class="provider-trace-pill" aria-expanded="false" title="Cliquer pour voir le détail des tentatives et durées">
+          <span class="trace-dot" aria-hidden="true"></span>
+          <span id="lexicon-trace-text" class="trace-text"></span>
+          <span class="trace-caret" aria-hidden="true">▾</span>
+        </button>
+        <div id="lexicon-trace-details" class="provider-trace-details hidden" role="region" aria-label="Détail des tentatives IA"></div>
       </div>
 
       <div class="lex-tabs-bar" role="tablist" aria-label="Type de recherche">

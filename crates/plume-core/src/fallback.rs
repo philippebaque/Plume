@@ -177,8 +177,44 @@ Activez le mode pay-as-you-go sur la console {name} ou utilisez Groq / Gemini."
     }
 }
 
-/// Appelle un endpoint compatible OpenAI Chat Completions (Mistral AI ou Groq) en mode JSON.
-pub async fn call_openai_compatible_json(
+/// Erreur structurée d'un appel Mistral AI / Groq permettant de tracer le code HTTP et les timeouts.
+#[derive(Debug)]
+pub struct FallbackCallError {
+    pub error: PlumeError,
+    pub code: Option<u16>,
+    pub is_timeout: bool,
+    pub short_reason: String,
+}
+
+impl From<FallbackCallError> for PlumeError {
+    fn from(value: FallbackCallError) -> Self {
+        value.error
+    }
+}
+
+/// Résume une erreur HTTP de secours en étiquette courte pour la trace en entête.
+pub fn short_fallback_reason(status: u16, api_msg: &str) -> String {
+    let lower = api_msg.to_lowercase();
+    match status {
+        401 => "401 clé invalide".to_string(),
+        402 => "402 crédits".to_string(),
+        403 => "403 refusé".to_string(),
+        404 => "404 introuvable".to_string(),
+        429 => "429 quota".to_string(),
+        503 => "503 surchargé".to_string(),
+        504 => "504 timeout".to_string(),
+        500 | 502 => format!("{status} serveur"),
+        _ if lower.contains("decommissioned") || lower.contains("deprecated") => {
+            "déprécié".to_string()
+        }
+        _ => format!("HTTP {status}"),
+    }
+}
+
+/// Appelle un endpoint compatible OpenAI Chat Completions (Mistral AI ou Groq) en mode JSON
+/// avec délai maximal explicite et métadonnées d'erreur.
+#[allow(clippy::too_many_arguments)]
+pub async fn call_openai_compatible_json_detailed(
     http: &Client,
     provider: FallbackProvider,
     api_key: &str,
@@ -186,7 +222,8 @@ pub async fn call_openai_compatible_json(
     system_instruction: &str,
     response_schema: &Value,
     user_prompt: &str,
-) -> Result<String, PlumeError> {
+    timeout_secs: u64,
+) -> Result<String, FallbackCallError> {
     let schema_json = serde_json::to_string(&normalize_schema_types(response_schema))
         .unwrap_or_else(|_| "{}".to_string());
     let full_system = format!(
@@ -206,24 +243,54 @@ Renvoie EXCLUSIVEMENT un objet JSON valide (sans texte ni balise Markdown autour
 
     let resp = http
         .post(provider.endpoint())
+        .timeout(std::time::Duration::from_secs(timeout_secs))
         .header("Authorization", format!("Bearer {}", api_key.trim()))
         .header("Content-Type", "application/json")
         .json(&body)
         .send()
         .await
         .map_err(|e| {
-            PlumeError::Network(format!(
-                "Connexion impossible vers {} ({model}) : {e}",
-                provider.label()
-            ))
+            let is_timeout = e.is_timeout();
+            let short_reason = if is_timeout {
+                format!("timeout ({timeout_secs}s)")
+            } else {
+                "réseau".to_string()
+            };
+            let msg = if is_timeout {
+                format!(
+                    "Délai d’attente dépassé ({timeout_secs} s) vers {} ({model}).",
+                    provider.label()
+                )
+            } else {
+                format!(
+                    "Connexion impossible vers {} ({model}) : {e}",
+                    provider.label()
+                )
+            };
+            FallbackCallError {
+                error: PlumeError::Network(msg),
+                code: None,
+                is_timeout,
+                short_reason,
+            }
         })?;
 
     let status = resp.status().as_u16();
     let raw_text = resp.text().await.map_err(|e| {
-        PlumeError::Network(format!(
-            "Lecture de la réponse {} impossible : {e}",
-            provider.label()
-        ))
+        let is_timeout = e.is_timeout();
+        FallbackCallError {
+            error: PlumeError::Network(format!(
+                "Lecture de la réponse {} impossible : {e}",
+                provider.label()
+            )),
+            code: Some(status),
+            is_timeout,
+            short_reason: if is_timeout {
+                format!("timeout ({timeout_secs}s)")
+            } else {
+                "lecture".to_string()
+            },
+        }
     })?;
 
     if !(200..300).contains(&status) {
@@ -231,16 +298,22 @@ Renvoie EXCLUSIVEMENT un objet JSON valide (sans texte ni balise Markdown autour
             .ok()
             .and_then(|e| e.error.map(|err| err.message))
             .unwrap_or_else(|| raw_text.chars().take(240).collect());
-        return Err(PlumeError::Api(format_fallback_error(
-            provider, status, &api_msg, model,
-        )));
+        return Err(FallbackCallError {
+            error: PlumeError::Api(format_fallback_error(provider, status, &api_msg, model)),
+            code: Some(status),
+            is_timeout: status == 504,
+            short_reason: short_fallback_reason(status, &api_msg),
+        });
     }
 
-    let envelope: ChatEnvelope = serde_json::from_str(&raw_text).map_err(|e| {
-        PlumeError::InvalidResponse(format!(
+    let envelope: ChatEnvelope = serde_json::from_str(&raw_text).map_err(|e| FallbackCallError {
+        error: PlumeError::InvalidResponse(format!(
             "Enveloppe JSON {} invalide : {e}",
             provider.label()
-        ))
+        )),
+        code: Some(status),
+        is_timeout: false,
+        short_reason: "JSON invalide".to_string(),
     })?;
 
     envelope
@@ -248,7 +321,34 @@ Renvoie EXCLUSIVEMENT un objet JSON valide (sans texte ni balise Markdown autour
         .first()
         .map(|c| c.message.content.clone())
         .filter(|s| !s.trim().is_empty())
-        .ok_or_else(|| {
-            PlumeError::InvalidResponse(format!("Réponse {} vide.", provider.label()))
+        .ok_or_else(|| FallbackCallError {
+            error: PlumeError::InvalidResponse(format!("Réponse {} vide.", provider.label())),
+            code: Some(status),
+            is_timeout: false,
+            short_reason: "réponse vide".to_string(),
         })
+}
+
+/// Appelle un endpoint compatible OpenAI Chat Completions (Mistral AI ou Groq) en mode JSON.
+pub async fn call_openai_compatible_json(
+    http: &Client,
+    provider: FallbackProvider,
+    api_key: &str,
+    model: &str,
+    system_instruction: &str,
+    response_schema: &Value,
+    user_prompt: &str,
+) -> Result<String, PlumeError> {
+    call_openai_compatible_json_detailed(
+        http,
+        provider,
+        api_key,
+        model,
+        system_instruction,
+        response_schema,
+        user_prompt,
+        25,
+    )
+    .await
+    .map_err(Into::into)
 }

@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.3.0",
+    version: "0.3.1",
     release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -311,6 +311,141 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     return escaped.replace(/\(([^()\n]{3,160})\)/g, '<span class="style-note-inline">($1)</span>');
   }
 
+  const traceUI = {
+    main: {
+      wrap: document.getElementById("main-trace-wrap"),
+      btn: document.getElementById("main-trace-btn"),
+      text: document.getElementById("main-trace-text"),
+      details: document.getElementById("main-trace-details"),
+    },
+    lexicon: {
+      wrap: document.getElementById("lexicon-trace-wrap"),
+      btn: document.getElementById("lexicon-trace-btn"),
+      text: document.getElementById("lexicon-trace-text"),
+      details: document.getElementById("lexicon-trace-details"),
+    },
+  };
+
+  function formatDurationMs(ms) {
+    const n = Number(ms) || 0;
+    if (n <= 0) return "";
+    if (n < 1000) return `${n} ms`;
+    return `${(n / 1000).toFixed(1).replace(".", ",")} s`;
+  }
+
+  function renderProviderTrace(scope, attempts, fallbackLabel = "") {
+    const ui = traceUI[scope];
+    if (!ui || !ui.wrap) return;
+    const list = Array.isArray(attempts) ? attempts : [];
+    if (!list.length && !fallbackLabel) {
+      hideProviderTrace(scope);
+      return;
+    }
+
+    const isRunning = list.some((a) => a.status === "trying");
+    const last = list[list.length - 1];
+    const hasOk = list.some((a) => a.status === "ok");
+    const okEntry = list.find((a) => a.status === "ok");
+    const usedFallback =
+      (okEntry &&
+        (okEntry.tier === "secours 1" ||
+          okEntry.tier === "secours 2" ||
+          okEntry.tier === "secours Gemini")) ||
+      list.some((a) => a.status === "timeout" || a.status === "error");
+
+    ui.wrap.classList.remove("hidden", "is-running", "is-ok", "is-fallback", "is-error");
+    if (isRunning) ui.wrap.classList.add("is-running");
+    else if (hasOk && usedFallback) ui.wrap.classList.add("is-fallback");
+    else if (hasOk) ui.wrap.classList.add("is-ok");
+    else if (list.length) ui.wrap.classList.add("is-error");
+    else ui.wrap.classList.add("is-ok");
+
+    if (!list.length) {
+      ui.text.textContent = fallbackLabel;
+      ui.details.innerHTML = "";
+      ui.details.classList.add("hidden");
+      ui.btn.setAttribute("aria-expanded", "false");
+      return;
+    }
+
+    const totalMs = list.reduce((acc, a) => acc + (Number(a.elapsed_ms) || 0), 0);
+    const segments = list.map((a) => {
+      const name = a.provider || "IA";
+      const model = a.model ? ` · ${a.model}` : "";
+      if (a.status === "trying") return `${name}${model}…`;
+      if (a.status === "ok") return `${name}${model} ✓`;
+      if (a.status === "timeout") {
+        const why = a.detail || "timeout";
+        return `${name} (${why})`;
+      }
+      const why = a.detail || (a.code ? `HTTP ${a.code}` : "échec");
+      return `${name} (${why})`;
+    });
+    const suffix = !isRunning && totalMs > 0 ? ` · ${formatDurationMs(totalMs)}` : "";
+    const statusHint =
+      okEntry && okEntry.tier === "secours 1"
+        ? " [secours 1]"
+        : okEntry && okEntry.tier === "secours 2"
+        ? " [secours 2]"
+        : okEntry && okEntry.tier === "secours Gemini"
+        ? " [secours Gemini]"
+        : "";
+    ui.text.textContent = `${segments.join(" → ")}${statusHint}${suffix}`;
+    ui.btn.title = last && last.status === "trying"
+      ? `Interrogation de ${last.provider} (${last.model}) en cours…`
+      : "Cliquer pour afficher ou masquer le détail des tentatives et durées";
+
+    ui.details.innerHTML = list
+      .map((a, idx) => {
+        const stClass =
+          a.status === "ok"
+            ? "st-ok"
+            : a.status === "trying"
+            ? "st-trying"
+            : a.status === "timeout"
+            ? "st-timeout"
+            : "st-error";
+        const stLabel =
+          a.status === "ok"
+            ? "OK"
+            : a.status === "trying"
+            ? "en cours…"
+            : a.detail || (a.status === "timeout" ? "timeout" : "erreur");
+        const dur = a.elapsed_ms > 0 ? formatDurationMs(a.elapsed_ms) : "—";
+        const tierHtml = a.tier ? `<span class="trace-tier">${escapeHtml(a.tier)}</span>` : "";
+        return `
+          <div class="trace-row">
+            <span class="trace-row-idx">#${idx + 1}</span>
+            <span class="trace-row-prov">${escapeHtml(a.provider || "IA")} ${tierHtml}</span>
+            <span class="trace-row-model">${escapeHtml(a.model || "")}</span>
+            <span class="trace-row-status ${stClass}">${escapeHtml(stLabel)}</span>
+            <span class="trace-row-dur">${escapeHtml(dur)}</span>
+          </div>`;
+      })
+      .join("");
+  }
+
+  function hideProviderTrace(scope) {
+    const ui = traceUI[scope];
+    if (!ui || !ui.wrap) return;
+    ui.wrap.classList.add("hidden");
+    ui.wrap.classList.remove("is-running", "is-ok", "is-fallback", "is-error");
+    ui.text.textContent = "";
+    ui.details.innerHTML = "";
+    ui.details.classList.add("hidden");
+    ui.btn.setAttribute("aria-expanded", "false");
+  }
+
+  Object.values(traceUI).forEach((ui) => {
+    if (!ui.btn || !ui.details) return;
+    ui.btn.addEventListener("click", () => {
+      if (!ui.details.innerHTML.trim()) return;
+      const opening = ui.details.classList.contains("hidden");
+      ui.details.classList.toggle("hidden", !opening);
+      ui.btn.setAttribute("aria-expanded", String(opening));
+    });
+  });
+
   function renderResponse(resp) {
     lastResponse = resp;
     clearBanners();
@@ -321,25 +456,27 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     }
 
     const provider = resp.provider || "";
+    renderProviderTrace("main", resp.attempts, provider);
     if (provider.startsWith("gemini:")) {
       const usedModel = provider.slice("gemini:".length).trim();
       if (usedModel && usedModel !== activeModel) {
-        el.providerBadge.textContent = `secours : ${usedModel}`;
+        el.providerBadge.textContent = "Secours";
+        el.providerBadge.title = `Réponse générée via ${usedModel}`;
         el.providerBadge.classList.remove("hidden");
       } else {
         el.providerBadge.classList.add("hidden");
       }
     } else if (provider.startsWith("mistral:")) {
-      const usedModel = provider.slice("mistral:".length).trim();
-      el.providerBadge.textContent = usedModel
-        ? `secours : Mistral AI (${usedModel})`
-        : "secours : Mistral AI";
+      el.providerBadge.textContent = "Mistral";
+      el.providerBadge.title = `Secours 1 : ${provider}`;
       el.providerBadge.classList.remove("hidden");
     } else if (provider.startsWith("groq:")) {
-      const usedModel = provider.slice("groq:".length).trim();
-      el.providerBadge.textContent = usedModel
-        ? `secours : Groq (${usedModel})`
-        : "secours : Groq";
+      el.providerBadge.textContent = "Groq";
+      el.providerBadge.title = `Secours 2 : ${provider}`;
+      el.providerBadge.classList.remove("hidden");
+    } else if (provider === "local:typographie") {
+      el.providerBadge.textContent = "Local";
+      el.providerBadge.title = "Typographie française locale (hors-ligne)";
       el.providerBadge.classList.remove("hidden");
     } else if (provider) {
       el.providerBadge.textContent = provider;
@@ -519,6 +656,18 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       diff: simpleDiff(text, out),
       warnings: [],
       provider: "local:typographie",
+      attempts: [
+        {
+          provider: "Local",
+          model: "typographie",
+          tier: "local",
+          attempt: 1,
+          status: "ok",
+          code: null,
+          elapsed_ms: 0,
+          detail: "OK (hors-ligne)",
+        },
+      ],
     };
   }
 
@@ -597,6 +746,18 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     }
     clearBanners();
     setLoading(true);
+    renderProviderTrace("main", [
+      {
+        provider: "Gemini",
+        model: activeModel,
+        tier: "principal",
+        attempt: 1,
+        status: "trying",
+        code: null,
+        elapsed_ms: 0,
+        detail: "",
+      },
+    ]);
     try {
       const request = {
         text,
@@ -876,6 +1037,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     el.changesCount.textContent = "0";
     el.reformsCount.textContent = "0";
     el.providerBadge.classList.add("hidden");
+    hideProviderTrace("main");
     el.btnCopy.disabled = true;
     el.btnReplace.disabled = true;
     el.resultStats.textContent = "En attente";
@@ -1031,6 +1193,13 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       const payload = event.payload;
       if (payload && typeof payload === "object" && payload.kind && LEXICON_META[payload.kind]) {
         openLexicon(payload.kind, payload.word || "");
+      }
+    });
+    listen("plume://provider-trace", (event) => {
+      const payload = event.payload;
+      if (payload && typeof payload === "object" && Array.isArray(payload.attempts)) {
+        const scope = payload.scope === "lexicon" ? "lexicon" : "main";
+        renderProviderTrace(scope, payload.attempts);
       }
     });
     listen("plume://open-settings", () => openSettings());
@@ -1316,6 +1485,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     hasLexResult = true;
     lexEl.result.classList.remove("hidden");
     const lexProv = resp.provider || "";
+    renderProviderTrace("lexicon", resp.attempts, lexProv);
     lexEl.provider.textContent = lexProv.startsWith("mistral:")
       ? `secours : Mistral AI (${lexProv.slice("mistral:".length)})`
       : lexProv.startsWith("groq:")
@@ -1580,6 +1750,18 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     lexEl.error.classList.add("hidden");
     lexEl.searchBtn.disabled = true;
     lexEl.spinner.classList.remove("hidden");
+    renderProviderTrace("lexicon", [
+      {
+        provider: "Gemini",
+        model: activeModel,
+        tier: "principal",
+        attempt: 1,
+        status: "trying",
+        code: null,
+        elapsed_ms: 0,
+        detail: "",
+      },
+    ]);
     try {
       const request = { word, kind: currentLexKind, model: activeModel };
       let resp;

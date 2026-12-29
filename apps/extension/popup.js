@@ -78,7 +78,15 @@ function run(targetMode) {
         lastText = data.result_text;
         output.textContent = data.result_text;
       }
-      meta.textContent = `${data.provider || ""} · ${(data.changes || []).length} modif.`;
+      const traceSummary = Array.isArray(data.attempts) && data.attempts.length
+        ? data.attempts
+            .map((a) => {
+              const s = a.status === "ok" ? "✓" : a.status === "timeout" ? "timeout" : a.detail || "err";
+              return `${a.provider}${a.status === "ok" ? ` (${a.model}) ✓` : ` (${s})`}`;
+            })
+            .join(" → ")
+        : data.provider || "";
+      meta.textContent = `${traceSummary} · ${(data.changes || []).length} modif.`;
       outputWrap.classList.remove("hidden");
     }
   );

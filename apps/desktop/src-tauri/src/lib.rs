@@ -288,23 +288,46 @@ fn take_pending_service() -> Option<serde_json::Value> {
 
 #[tauri::command]
 async fn process_text(
+    app: AppHandle,
     state: State<'_, AppState>,
     request: ProcessRequest,
 ) -> Result<ProcessResponse, String> {
     let cfg = state.config.read().expect("config lock").clone();
     let client = build_client(&cfg);
-    client.process(&request).await.map_err(|e| e.to_string())
+    let app_handle = app.clone();
+    client
+        .process_with_trace(&request, move |attempts| {
+            let _ = app_handle.emit(
+                "plume://provider-trace",
+                serde_json::json!({
+                    "scope": "main",
+                    "attempts": attempts,
+                }),
+            );
+        })
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 async fn lookup_lexicon(
+    app: AppHandle,
     state: State<'_, AppState>,
     request: LexiconRequest,
 ) -> Result<LexiconResponse, String> {
     let cfg = state.config.read().expect("config lock").clone();
     let client = build_client(&cfg);
+    let app_handle = app.clone();
     client
-        .lookup_lexicon(&request)
+        .lookup_lexicon_with_trace(&request, move |attempts| {
+            let _ = app_handle.emit(
+                "plume://provider-trace",
+                serde_json::json!({
+                    "scope": "lexicon",
+                    "attempts": attempts,
+                }),
+            );
+        })
         .await
         .map_err(|e| e.to_string())
 }

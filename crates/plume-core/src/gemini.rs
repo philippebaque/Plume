@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use reqwest::Client;
 use serde::Deserialize;
@@ -8,14 +8,16 @@ use crate::diff::compute_word_diff;
 use crate::markup::{resolve_markup, verify_markup_integrity};
 use crate::prompts::{build_response_schema, build_system_instruction};
 use crate::types::{
-    CorrectionItem, ProcessRequest, ProcessResponse, ReformulationItem, ThinkingLevel,
+    CorrectionItem, ProcessRequest, ProcessResponse, ProviderAttempt, ReformulationItem,
+    ThinkingLevel,
 };
 use crate::PlumeError;
 
 const GEMINI_API_BASE: &str = "https://generativelanguage.googleapis.com/v1beta/models";
 
 use crate::fallback::{
-    build_groq_model_chain, call_openai_compatible_json, FallbackConfig, FallbackProvider,
+    build_groq_model_chain, call_openai_compatible_json_detailed, short_fallback_reason,
+    FallbackConfig, FallbackProvider,
 };
 
 /// Client HTTP asynchrone pour l'API Google Gemini avec chaîne de secours Mistral AI (1) et Groq (2).
@@ -103,6 +105,18 @@ impl GeminiClient {
 
     /// Exécute une correction, vérification de style ou reformulation via Gemini (ou secours Mistral / Groq).
     pub async fn process(&self, req: &ProcessRequest) -> Result<ProcessResponse, PlumeError> {
+        self.process_with_trace(req, |_| {}).await
+    }
+
+    /// Version instrumentée de `process` qui notifie chaque tentative (et bascule de modèle) en direct.
+    pub async fn process_with_trace<F>(
+        &self,
+        req: &ProcessRequest,
+        mut on_trace: F,
+    ) -> Result<ProcessResponse, PlumeError>
+    where
+        F: FnMut(&[ProviderAttempt]) + Send,
+    {
         if req.text.trim().is_empty() {
             return Err(PlumeError::EmptyInput);
         }
@@ -132,13 +146,14 @@ impl GeminiClient {
             req.text
         );
 
-        let (provider_label, model_text, fallback_warning) = self
+        let (provider_label, model_text, fallback_warning, attempts) = self
             .execute_provider_chain(
                 &model,
                 thinking_level,
                 &system_instruction,
                 &response_schema,
                 &user_prompt,
+                &mut on_trace,
             )
             .await?;
 
@@ -183,6 +198,7 @@ impl GeminiClient {
             diff,
             warnings,
             provider: provider_label,
+            attempts,
         })
     }
 
@@ -191,6 +207,18 @@ impl GeminiClient {
         &self,
         req: &crate::lexicon::LexiconRequest,
     ) -> Result<crate::lexicon::LexiconResponse, PlumeError> {
+        self.lookup_lexicon_with_trace(req, |_| {}).await
+    }
+
+    /// Version instrumentée de `lookup_lexicon` qui notifie chaque tentative (et bascule de modèle) en direct.
+    pub async fn lookup_lexicon_with_trace<F>(
+        &self,
+        req: &crate::lexicon::LexiconRequest,
+        mut on_trace: F,
+    ) -> Result<crate::lexicon::LexiconResponse, PlumeError>
+    where
+        F: FnMut(&[ProviderAttempt]) + Send,
+    {
         let word = req.word.trim();
         if word.is_empty() {
             return Err(PlumeError::EmptyInput);
@@ -214,13 +242,14 @@ impl GeminiClient {
             word
         );
 
-        let (provider_label, model_text, fallback_warning) = self
+        let (provider_label, model_text, fallback_warning, attempts) = self
             .execute_provider_chain(
                 &model,
                 self.default_thinking_level,
                 &system_instruction,
                 &response_schema,
                 &user_prompt,
+                &mut on_trace,
             )
             .await?;
 
@@ -264,6 +293,7 @@ impl GeminiClient {
             entries: payload.entries,
             etymology: payload.etymology,
             provider,
+            attempts,
         };
         crate::lexicon::sanitize_lexicon_response(&mut response);
         Ok(response)
@@ -273,15 +303,20 @@ impl GeminiClient {
     /// Principal : Gemini (relances rapides + modèles standard non-payants)
     /// Secours 1 : Mistral AI (`mistral-small-latest`)
     /// Secours 2 : Groq (`openai/gpt-oss-120b` puis modèles actifs Groq)
-    async fn execute_provider_chain(
+    async fn execute_provider_chain<F>(
         &self,
         requested_model: &str,
         thinking_level: ThinkingLevel,
         system_instruction: &str,
         response_schema: &Value,
         user_prompt: &str,
-    ) -> Result<(String, String, Option<String>), PlumeError> {
+        on_trace: &mut F,
+    ) -> Result<(String, String, Option<String>, Vec<ProviderAttempt>), PlumeError>
+    where
+        F: FnMut(&[ProviderAttempt]) + Send,
+    {
         let mut errors: Vec<String> = Vec::new();
+        let mut attempts: Vec<ProviderAttempt> = Vec::new();
         let has_external_fallback = self.fallback.has_any();
 
         // 1. Principal : Google Gemini
@@ -304,7 +339,13 @@ impl GeminiClient {
             });
 
             match self
-                .send_with_retry_and_fallback(requested_model, &body, has_external_fallback)
+                .send_with_retry_and_fallback(
+                    requested_model,
+                    &body,
+                    has_external_fallback,
+                    &mut attempts,
+                    on_trace,
+                )
                 .await
             {
                 Ok((used_model, raw_text)) => {
@@ -326,7 +367,7 @@ impl GeminiClient {
                     } else {
                         None
                     };
-                    return Ok((format!("gemini:{used_model}"), model_text, warning));
+                    return Ok((format!("gemini:{used_model}"), model_text, warning, attempts));
                 }
                 Err(err) => {
                     if !has_external_fallback {
@@ -341,7 +382,21 @@ impl GeminiClient {
         let mistral_key = self.fallback.mistral_api_key.trim();
         if !mistral_key.is_empty() {
             let mistral_model = self.fallback.mistral_model_or_default();
-            match call_openai_compatible_json(
+            let idx = attempts.len();
+            attempts.push(ProviderAttempt {
+                provider: "Mistral AI".to_string(),
+                model: mistral_model.clone(),
+                tier: "secours 1".to_string(),
+                attempt: 1,
+                status: "trying".to_string(),
+                code: None,
+                elapsed_ms: 0,
+                detail: String::new(),
+            });
+            on_trace(&attempts);
+            let started = Instant::now();
+
+            match call_openai_compatible_json_detailed(
                 &self.http,
                 FallbackProvider::Mistral,
                 mistral_key,
@@ -349,10 +404,15 @@ impl GeminiClient {
                 system_instruction,
                 response_schema,
                 user_prompt,
+                25,
             )
             .await
             {
                 Ok(model_text) => {
+                    attempts[idx].status = "ok".to_string();
+                    attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
+                    attempts[idx].detail = "OK".to_string();
+                    on_trace(&attempts);
                     let warning = if !self.api_key.is_empty() {
                         Some(format!(
                             "Gemini était temporairement indisponible : réponse générée via le secours 1 (Mistral AI — {mistral_model})."
@@ -360,9 +420,25 @@ impl GeminiClient {
                     } else {
                         None
                     };
-                    return Ok((format!("mistral:{mistral_model}"), model_text, warning));
+                    return Ok((
+                        format!("mistral:{mistral_model}"),
+                        model_text,
+                        warning,
+                        attempts,
+                    ));
                 }
-                Err(err) => errors.push(err.to_string()),
+                Err(call_err) => {
+                    attempts[idx].status = if call_err.is_timeout {
+                        "timeout".to_string()
+                    } else {
+                        "error".to_string()
+                    };
+                    attempts[idx].code = call_err.code;
+                    attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
+                    attempts[idx].detail = call_err.short_reason.clone();
+                    on_trace(&attempts);
+                    errors.push(call_err.error.to_string());
+                }
             }
         }
 
@@ -372,8 +448,22 @@ impl GeminiClient {
             let configured = self.fallback.groq_model_or_default();
             let groq_chain = build_groq_model_chain(&configured);
             let mut groq_last: Option<PlumeError> = None;
-            for groq_model in groq_chain {
-                match call_openai_compatible_json(
+            for (g_idx, groq_model) in groq_chain.into_iter().enumerate() {
+                let idx = attempts.len();
+                attempts.push(ProviderAttempt {
+                    provider: "Groq".to_string(),
+                    model: groq_model.clone(),
+                    tier: "secours 2".to_string(),
+                    attempt: g_idx + 1,
+                    status: "trying".to_string(),
+                    code: None,
+                    elapsed_ms: 0,
+                    detail: String::new(),
+                });
+                on_trace(&attempts);
+                let started = Instant::now();
+
+                match call_openai_compatible_json_detailed(
                     &self.http,
                     FallbackProvider::Groq,
                     groq_key,
@@ -381,10 +471,15 @@ impl GeminiClient {
                     system_instruction,
                     response_schema,
                     user_prompt,
+                    20,
                 )
                 .await
                 {
                     Ok(model_text) => {
+                        attempts[idx].status = "ok".to_string();
+                        attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
+                        attempts[idx].detail = "OK".to_string();
+                        on_trace(&attempts);
                         let warning = if !self.api_key.is_empty() || !mistral_key.is_empty() {
                             Some(format!(
                                 "Gemini/Mistral indisponibles : réponse générée via le secours 2 (Groq — {groq_model})."
@@ -392,14 +487,30 @@ impl GeminiClient {
                         } else {
                             None
                         };
-                        return Ok((format!("groq:{groq_model}"), model_text, warning));
+                        return Ok((
+                            format!("groq:{groq_model}"),
+                            model_text,
+                            warning,
+                            attempts,
+                        ));
                     }
-                    Err(err) => {
-                        let msg = err.to_string();
-                        let try_next = msg.contains("introuvable")
+                    Err(call_err) => {
+                        attempts[idx].status = if call_err.is_timeout {
+                            "timeout".to_string()
+                        } else {
+                            "error".to_string()
+                        };
+                        attempts[idx].code = call_err.code;
+                        attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
+                        attempts[idx].detail = call_err.short_reason.clone();
+                        on_trace(&attempts);
+
+                        let msg = call_err.error.to_string();
+                        let try_next = call_err.is_timeout
+                            || msg.contains("introuvable")
                             || msg.contains("déprécié")
                             || msg.contains("surchargé");
-                        groq_last = Some(err);
+                        groq_last = Some(call_err.error);
                         if !try_next {
                             break;
                         }
@@ -421,24 +532,30 @@ impl GeminiClient {
         }))
     }
 
-    async fn send_once(&self, model: &str, body: &Value) -> Result<String, (u16, String, bool)> {
+    async fn send_once(
+        &self,
+        model: &str,
+        body: &Value,
+        timeout_secs: u64,
+    ) -> Result<String, (u16, String, bool, bool)> {
         let url = format!("{GEMINI_API_BASE}/{model}:generateContent");
         let resp = match self
             .http
             .post(&url)
+            .timeout(Duration::from_secs(timeout_secs))
             .header("x-goog-api-key", &self.api_key)
             .json(body)
             .send()
             .await
         {
             Ok(r) => r,
-            Err(e) => return Err((0, e.to_string(), true)),
+            Err(e) => return Err((0, e.to_string(), true, e.is_timeout())),
         };
 
         let status = resp.status().as_u16();
         let raw_text = match resp.text().await {
             Ok(t) => t,
-            Err(e) => return Err((0, e.to_string(), true)),
+            Err(e) => return Err((0, e.to_string(), true, e.is_timeout())),
         };
 
         if (200..300).contains(&status) {
@@ -449,21 +566,27 @@ impl GeminiClient {
             .ok()
             .and_then(|env| env.error.map(|e| e.message))
             .unwrap_or_else(|| raw_text.chars().take(240).collect());
-        Err((status, api_msg, false))
+        Err((status, api_msg, false, status == 504))
     }
 
-    /// Tente la requête sur Gemini (relances rapides si Mistral/Groq sont configurés pour limiter la latence).
-    async fn send_with_retry_and_fallback(
+    /// Tente la requête sur Gemini (relances rapides et timeout plus court si Mistral/Groq sont configurés).
+    async fn send_with_retry_and_fallback<F>(
         &self,
         requested_model: &str,
         body: &Value,
         fast_fail_for_external: bool,
-    ) -> Result<(String, String), PlumeError> {
+        attempts: &mut Vec<ProviderAttempt>,
+        on_trace: &mut F,
+    ) -> Result<(String, String), PlumeError>
+    where
+        F: FnMut(&[ProviderAttempt]) + Send,
+    {
         let mut chain = build_fallback_chain(requested_model);
         if fast_fail_for_external && chain.len() > 2 {
             // Garde le modèle demandé + 1 modèle Gemini de secours avant de basculer vite sur Mistral / Groq.
             chain.truncate(2);
         }
+        let per_attempt_timeout_secs = if fast_fail_for_external { 20 } else { 45 };
         let mut last_error: Option<PlumeError> = None;
 
         for (model_idx, model) in chain.iter().enumerate() {
@@ -471,6 +594,11 @@ impl GeminiClient {
                 if fast_fail_for_external { 2 } else { 3 }
             } else {
                 1
+            };
+            let tier = if model_idx == 0 {
+                "principal"
+            } else {
+                "secours Gemini"
             };
             for attempt in 0..max_attempts {
                 if attempt > 0 {
@@ -486,18 +614,66 @@ impl GeminiClient {
                     tokio::time::sleep(Duration::from_millis(600)).await;
                 }
 
-                match self.send_once(model, body).await {
-                    Ok(raw_text) => return Ok((model.clone(), raw_text)),
-                    Err((status, api_msg, is_network)) => {
+                let idx = attempts.len();
+                attempts.push(ProviderAttempt {
+                    provider: "Gemini".to_string(),
+                    model: model.clone(),
+                    tier: tier.to_string(),
+                    attempt: attempt + 1,
+                    status: "trying".to_string(),
+                    code: None,
+                    elapsed_ms: 0,
+                    detail: String::new(),
+                });
+                on_trace(attempts);
+                let started = Instant::now();
+
+                match self.send_once(model, body, per_attempt_timeout_secs).await {
+                    Ok(raw_text) => {
+                        attempts[idx].status = "ok".to_string();
+                        attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
+                        attempts[idx].detail = "OK".to_string();
+                        on_trace(attempts);
+                        return Ok((model.clone(), raw_text));
+                    }
+                    Err((status, api_msg, is_network, is_timeout)) => {
+                        attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
                         if is_network {
-                            last_error = Some(PlumeError::Network(format!(
-                                "Connexion impossible vers Google Gemini ({model}). Vérifiez votre connexion Internet."
-                            )));
+                            attempts[idx].status = if is_timeout {
+                                "timeout".to_string()
+                            } else {
+                                "error".to_string()
+                            };
+                            attempts[idx].detail = if is_timeout {
+                                format!("timeout ({per_attempt_timeout_secs}s)")
+                            } else {
+                                "réseau".to_string()
+                            };
+                            on_trace(attempts);
+
+                            last_error = Some(PlumeError::Network(if is_timeout {
+                                format!(
+                                    "Délai d’attente dépassé ({per_attempt_timeout_secs} s) vers Google Gemini ({model})."
+                                )
+                            } else {
+                                format!(
+                                    "Connexion impossible vers Google Gemini ({model}). Vérifiez votre connexion Internet."
+                                )
+                            }));
                             if attempt + 1 < max_attempts {
                                 continue;
                             }
                             break;
                         }
+
+                        attempts[idx].status = if is_timeout {
+                            "timeout".to_string()
+                        } else {
+                            "error".to_string()
+                        };
+                        attempts[idx].code = Some(status);
+                        attempts[idx].detail = short_fallback_reason(status, &api_msg);
+                        on_trace(attempts);
 
                         let formatted = format_gemini_api_error(status, &api_msg, model);
                         last_error = Some(PlumeError::Api(formatted));

@@ -334,7 +334,16 @@
   function renderResult(data) {
     lastResult = data;
     const area = popover.querySelector(".content-area");
-    popover.querySelector(".provider").textContent = data.provider || "";
+    const traceText = Array.isArray(data.attempts) && data.attempts.length
+      ? data.attempts
+          .map((a) => {
+            if (a.status === "ok") return `${a.provider} · ${a.model} ✓`;
+            const why = a.status === "timeout" ? "timeout" : a.detail || "err";
+            return `${a.provider} (${why})`;
+          })
+          .join(" → ")
+      : data.provider || "";
+    popover.querySelector(".provider").textContent = traceText;
     popover.querySelector(".btn-copy").disabled = false;
     const replaceBtn = popover.querySelector(".btn-replace");
     replaceBtn.disabled = false;

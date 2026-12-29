@@ -184,6 +184,30 @@ fn default_true() -> bool {
     true
 }
 
+/// Trace individuelle d'une tentative sur un assistant IA (principal ou secours).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderAttempt {
+    /// Nom affiché de l'assistant ("Gemini", "Mistral AI", "Groq", "Local").
+    pub provider: String,
+    /// Identifiant exact du modèle sollicité.
+    pub model: String,
+    /// Niveau dans la chaîne ("principal", "secours Gemini", "secours 1", "secours 2", "local").
+    pub tier: String,
+    /// Numéro de tentative pour ce modèle (1, 2, ...).
+    pub attempt: usize,
+    /// État de la tentative ("trying", "ok", "timeout", "error").
+    pub status: String,
+    /// Code HTTP éventuel (ex. 503, 429, 402, 404).
+    #[serde(default)]
+    pub code: Option<u16>,
+    /// Durée de la tentative en millisecondes.
+    #[serde(default)]
+    pub elapsed_ms: u64,
+    /// Détail concis en français (ex. "503 surchargé", "timeout", "OK").
+    #[serde(default)]
+    pub detail: String,
+}
+
 /// Résultat structuré retourné par Plume.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProcessResponse {
@@ -202,6 +226,9 @@ pub struct ProcessResponse {
     pub warnings: Vec<String>,
     /// Indique si le résultat provient de Gemini ou de la vérification typographique locale.
     pub provider: String,
+    /// Historique des tentatives et bascules de modèles effectuées pour cette requête.
+    #[serde(default)]
+    pub attempts: Vec<ProviderAttempt>,
 }
 
 /// Configuration persistée de Plume.
