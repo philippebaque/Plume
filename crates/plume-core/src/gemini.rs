@@ -134,33 +134,9 @@ impl GeminiClient {
             }
         });
 
-        let url = format!("{GEMINI_API_BASE}/{model}:generateContent");
-        let resp = self
-            .http
-            .post(&url)
-            .header("x-goog-api-key", &self.api_key)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| PlumeError::Network(e.to_string()))?;
-
-        let status = resp.status();
-        let raw_text = resp
-            .text()
-            .await
-            .map_err(|e| PlumeError::Network(e.to_string()))?;
-
-        if !status.is_success() {
-            let api_msg = serde_json::from_str::<GeminiEnvelope>(&raw_text)
-                .ok()
-                .and_then(|env| env.error.map(|e| e.message))
-                .unwrap_or_else(|| raw_text.chars().take(240).collect());
-            return Err(PlumeError::Api(format_gemini_api_error(
-                status.as_u16(),
-                &api_msg,
-                &model,
-            )));
-        }
+        let (used_model, raw_text) = self
+            .send_with_retry_and_fallback(&model, &body)
+            .await?;
 
         let envelope: GeminiEnvelope = serde_json::from_str(&raw_text)
             .map_err(|e| PlumeError::InvalidResponse(format!("Enveloppe JSON invalide : {e}")))?;
@@ -179,11 +155,16 @@ impl GeminiClient {
             payload.result_text
         };
 
-        let warnings = if req.preserve_markup {
+        let mut warnings = if req.preserve_markup {
             verify_markup_integrity(&req.text, &result_text, effective_markup)
         } else {
             Vec::new()
         };
+        if used_model != model {
+            warnings.push(format!(
+                "Le modèle choisi ({model}) était temporairement surchargé : la réponse a été générée automatiquement avec {used_model}."
+            ));
+        }
 
         let diff = compute_word_diff(&req.text, &result_text);
 
@@ -196,7 +177,7 @@ impl GeminiClient {
             reformulations: payload.reformulations,
             diff,
             warnings,
-            provider: format!("gemini:{model}"),
+            provider: format!("gemini:{used_model}"),
         })
     }
 
@@ -245,33 +226,9 @@ impl GeminiClient {
             }
         });
 
-        let url = format!("{GEMINI_API_BASE}/{model}:generateContent");
-        let resp = self
-            .http
-            .post(&url)
-            .header("x-goog-api-key", &self.api_key)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| PlumeError::Network(e.to_string()))?;
-
-        let status = resp.status();
-        let raw_text = resp
-            .text()
-            .await
-            .map_err(|e| PlumeError::Network(e.to_string()))?;
-
-        if !status.is_success() {
-            let api_msg = serde_json::from_str::<GeminiEnvelope>(&raw_text)
-                .ok()
-                .and_then(|env| env.error.map(|e| e.message))
-                .unwrap_or_else(|| raw_text.chars().take(240).collect());
-            return Err(PlumeError::Api(format_gemini_api_error(
-                status.as_u16(),
-                &api_msg,
-                &model,
-            )));
-        }
+        let (used_model, raw_text) = self
+            .send_with_retry_and_fallback(&model, &body)
+            .await?;
 
         let envelope: GeminiEnvelope = serde_json::from_str(&raw_text)
             .map_err(|e| PlumeError::InvalidResponse(format!("Enveloppe JSON invalide : {e}")))?;
@@ -308,6 +265,12 @@ impl GeminiClient {
             d
         });
 
+        let provider = if used_model != model {
+            format!("gemini:{used_model} (secours)")
+        } else {
+            format!("gemini:{used_model}")
+        };
+
         Ok(crate::lexicon::LexiconResponse {
             word: word.to_string(),
             kind: req.kind,
@@ -316,9 +279,144 @@ impl GeminiClient {
             conjugation: payload.conjugation,
             entries: payload.entries,
             etymology: payload.etymology,
-            provider: format!("gemini:{model}"),
+            provider,
         })
     }
+
+    async fn send_once(&self, model: &str, body: &Value) -> Result<String, (u16, String, bool)> {
+        let url = format!("{GEMINI_API_BASE}/{model}:generateContent");
+        let resp = match self
+            .http
+            .post(&url)
+            .header("x-goog-api-key", &self.api_key)
+            .json(body)
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => return Err((0, e.to_string(), true)),
+        };
+
+        let status = resp.status().as_u16();
+        let raw_text = match resp.text().await {
+            Ok(t) => t,
+            Err(e) => return Err((0, e.to_string(), true)),
+        };
+
+        if (200..300).contains(&status) {
+            return Ok(raw_text);
+        }
+
+        let api_msg = serde_json::from_str::<GeminiEnvelope>(&raw_text)
+            .ok()
+            .and_then(|env| env.error.map(|e| e.message))
+            .unwrap_or_else(|| raw_text.chars().take(240).collect());
+        Err((status, api_msg, false))
+    }
+
+    /// Tente la requête sur le modèle choisi (3 essais avec pause 2 s puis 4 s),
+    /// puis bascule automatiquement vers les modèles standard non-payants en cas de surcharge/503/429/404.
+    async fn send_with_retry_and_fallback(
+        &self,
+        requested_model: &str,
+        body: &Value,
+    ) -> Result<(String, String), PlumeError> {
+        let chain = build_fallback_chain(requested_model);
+        let mut last_error: Option<PlumeError> = None;
+
+        for (model_idx, model) in chain.iter().enumerate() {
+            let max_attempts: usize = if model_idx == 0 { 3 } else { 1 };
+            for attempt in 0..max_attempts {
+                if attempt > 0 {
+                    let wait_secs = if attempt == 1 { 2 } else { 4 };
+                    tokio::time::sleep(Duration::from_secs(wait_secs)).await;
+                } else if model_idx > 0 {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                }
+
+                match self.send_once(model, body).await {
+                    Ok(raw_text) => return Ok((model.clone(), raw_text)),
+                    Err((status, api_msg, is_network)) => {
+                        if is_network {
+                            last_error = Some(PlumeError::Network(format!(
+                                "Connexion impossible vers Google Gemini ({model}). Vérifiez votre connexion Internet."
+                            )));
+                            if attempt + 1 < max_attempts {
+                                continue;
+                            }
+                            break;
+                        }
+
+                        let formatted = format_gemini_api_error(status, &api_msg, model);
+                        last_error = Some(PlumeError::Api(formatted));
+
+                        if is_retryable_gemini_error(status, &api_msg) && attempt + 1 < max_attempts {
+                            continue;
+                        }
+                        if should_fallback_model(status, &api_msg) {
+                            break;
+                        }
+                        return Err(PlumeError::Api(format_gemini_api_error(
+                            status,
+                            &api_msg,
+                            model,
+                        )));
+                    }
+                }
+            }
+        }
+
+        if let Some(PlumeError::Api(msg)) = last_error {
+            return Err(PlumeError::Api(format!(
+                "{msg} (Plume a déjà relancé automatiquement et testé les modèles de secours disponibles.)"
+            )));
+        }
+        Err(last_error.unwrap_or_else(|| {
+            PlumeError::Api(format_gemini_api_error(503, "high demand", requested_model))
+        }))
+    }
+}
+
+/// Modèles standard non-payants utilisés automatiquement en secours si le modèle choisi est saturé.
+pub const STANDARD_FALLBACK_MODELS: &[&str] = &[
+    "gemini-3.5-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.8-flash",
+    "gemini-helium",
+];
+
+/// Construit la chaîne ordonnée des modèles à tenter sans jamais basculer silencieusement vers un modèle payant.
+pub fn build_fallback_chain(requested_model: &str) -> Vec<String> {
+    let mut chain = vec![normalize_model_name(requested_model)];
+    for &candidate in STANDARD_FALLBACK_MODELS {
+        if !chain.iter().any(|m| m == candidate) {
+            chain.push(candidate.to_string());
+        }
+    }
+    chain
+}
+
+/// Indique si une erreur Gemini est temporaire et justifie une nouvelle tentative après quelques secondes.
+pub fn is_retryable_gemini_error(status: u16, api_msg: &str) -> bool {
+    let lower = api_msg.to_lowercase();
+    matches!(status, 429 | 500 | 502 | 503 | 504)
+        || lower.contains("high demand")
+        || lower.contains("overloaded")
+        || lower.contains("unavailable")
+        || lower.contains("resource_exhausted")
+        || lower.contains("quota")
+        || lower.contains("rate limit")
+        || lower.contains("deadline")
+        || lower.contains("timeout")
+}
+
+/// Indique s'il est pertinent de basculer vers un modèle de secours.
+pub fn should_fallback_model(status: u16, api_msg: &str) -> bool {
+    let lower = api_msg.to_lowercase();
+    is_retryable_gemini_error(status, api_msg)
+        || status == 404
+        || lower.contains("no longer available")
+        || lower.contains("not found")
 }
 
 pub fn normalize_model_name(name: &str) -> String {

@@ -199,6 +199,26 @@ mod tests {
     }
 
     #[test]
+    fn builds_safe_fallback_chain_and_retry_flags() {
+        let chain = gemini::build_fallback_chain("gemini-3.6-flash");
+        assert_eq!(chain[0], "gemini-3.6-flash");
+        assert!(chain.contains(&"gemini-3.5-flash-lite".to_string()));
+        assert!(chain.contains(&"gemini-3.8-flash".to_string()));
+        assert!(chain.contains(&"gemini-helium".to_string()));
+        // Ne bascule jamais silencieusement vers un modèle payant.
+        assert!(!chain.contains(&"gemini-4-neon".to_string()));
+
+        assert!(gemini::is_retryable_gemini_error(503, "high demand"));
+        assert!(gemini::is_retryable_gemini_error(429, "Quota exceeded"));
+        assert!(gemini::is_retryable_gemini_error(504, "Deadline exceeded"));
+        assert!(!gemini::is_retryable_gemini_error(401, "API key not valid"));
+        assert!(!gemini::is_retryable_gemini_error(403, "Requires paid billing"));
+        assert!(gemini::should_fallback_model(404, "Model not found"));
+        assert!(gemini::should_fallback_model(503, "Service Unavailable"));
+        assert!(!gemini::should_fallback_model(401, "API key not valid"));
+    }
+
+    #[test]
     fn detects_markdown_latex_html_and_plain() {
         assert_eq!(detect_markup("Bonjour tout le monde."), MarkupFormat::Plain);
         assert_eq!(

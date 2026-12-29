@@ -1,6 +1,6 @@
 # Plume — Correcteur & reformulation française
 
-**Version :** `v0.2.7` · **Date de version :** `2026-12-29`  
+**Version :** `v0.2.8` · **Date de version :** `2026-12-29`  
 **Auteur :** Philippe BAQUE - philippe@baque.fr
 
 Application de bureau (**Rust + Tauri 2**, présente dans le **Dock et la barre des menus macOS**, ainsi que dans la **zone de notification Windows**) accompagnée d'une **extension Chrome (Manifest V3)** pour corriger l'orthographe, la grammaire, la conjugaison, la ponctuation et la typographie française, et proposer des reformulations ciblées via **Google Gemini**.
@@ -14,7 +14,7 @@ Le but de **Plume** est d'offrir un **assistant de relecture et d'amélioration 
 - **Respecte votre style :** contrairement à un chatbot classique qui réécrit vos phrases « à sa sauce », Plume applique des consignes strictes de correcteur professionnel, liste chaque modification et montre un *diff* mot-à-mot.
 - **Protège vos documents techniques :** préserve intact le balisage **Markdown**, **LaTeX** et **HTML** en ne corrigeant que le texte visible.
 - **Outil de langue tout-en-un :** combine correction, détection de lourdeurs, reformulation ciblée, **dictionnaire structuré** (style Larousse / Le Robert avec liens vers les sources), **conjugaison complète avec explication de l'usage des temps en français**, **synonymes**, **antonymes** et **étymologie** (uniquement quand elle éclaire le sens ou l'orthographe).
-- **Rapide et maîtrisé :** seul le ton **Plus clair** est activé par défaut pour des réponses plus rapides (les 5 autres tons s'activent en un clic), la typographie française de base fonctionne **hors-ligne**, et vous changez de **modèle Gemini** directement depuis la page principale (ou les Réglages).
+- **Rapide et résilient :** seul le ton **Plus clair** est activé par défaut pour des réponses plus rapides (les 5 autres tons s'activent en un clic), la typographie française de base fonctionne **hors-ligne**, et en cas de surcharge temporaire (`503`), Plume **relance automatiquement** puis bascule vers un autre modèle standard disponible (sans jamais passer sur un modèle payant).
 - **Respectueux de la vie privée :** votre clé API Gemini reste stockée localement (`0600` sous Unix) et aucun serveur tiers n'est interposé.
 
 ## Usage au quotidien
@@ -70,7 +70,7 @@ Les instructions Gemini reproduisent fidèlement trois pratiques dédiées à un
 
 ```text
 .
-├── Cargo.toml                         # Workspace Rust v0.2.7 (default-members = plume-core)
+├── Cargo.toml                         # Workspace Rust v0.2.8 (default-members = plume-core)
 ├── crates/
 │   └── plume-core/                    # Moteur Rust pur : prompts, Gemini, balisage, typo FR, lexique, diff, updater, pont HTTP
 │       └── src/

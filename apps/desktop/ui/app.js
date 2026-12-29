@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.2.7",
+    version: "0.2.8",
     release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -281,8 +281,12 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     const provider = resp.provider || "";
     if (provider.startsWith("gemini:")) {
       const usedModel = provider.slice("gemini:".length).trim();
-      if (usedModel) syncModelSelectors(usedModel);
-      el.providerBadge.classList.add("hidden");
+      if (usedModel && usedModel !== activeModel) {
+        el.providerBadge.textContent = `secours : ${usedModel}`;
+        el.providerBadge.classList.remove("hidden");
+      } else {
+        el.providerBadge.classList.add("hidden");
+      }
     } else if (provider) {
       el.providerBadge.textContent = provider;
       el.providerBadge.classList.remove("hidden");

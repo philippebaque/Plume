@@ -216,22 +216,85 @@ async function callGeminiDirect(settings, request) {
     },
   };
 
-  const resp = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify(body),
-    }
-  );
+  const fallbackModels = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.8-flash",
+    "gemini-helium",
+  ];
+  const chain = [model, ...fallbackModels.filter((m) => m !== model)];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const isRetryable = (status, msg) => {
+    const lower = String(msg || "").toLowerCase();
+    return (
+      [429, 500, 502, 503, 504].includes(status) ||
+      lower.includes("high demand") ||
+      lower.includes("overloaded") ||
+      lower.includes("unavailable") ||
+      lower.includes("resource_exhausted") ||
+      lower.includes("quota") ||
+      lower.includes("rate limit") ||
+      lower.includes("deadline") ||
+      lower.includes("timeout")
+    );
+  };
+  const shouldFallback = (status, msg) => {
+    const lower = String(msg || "").toLowerCase();
+    return isRetryable(status, msg) || status === 404 || lower.includes("no longer available");
+  };
 
-  const raw = await resp.json().catch(() => ({}));
-  if (!resp.ok) {
-    const apiMsg = raw?.error?.message || "";
-    throw new Error(formatGeminiApiError(resp.status, apiMsg, model));
+  let raw = null;
+  let usedModel = model;
+  let lastError = null;
+
+  outer: for (let mi = 0; mi < chain.length; mi++) {
+    const candidate = chain[mi];
+    const maxAttempts = mi === 0 ? 3 : 1;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      if (attempt > 0) await sleep(attempt === 1 ? 2000 : 4000);
+      else if (mi > 0) await sleep(1000);
+
+      let resp;
+      try {
+        resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${candidate}:generateContent`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": apiKey,
+            },
+            body: JSON.stringify(body),
+          }
+        );
+      } catch {
+        lastError = new Error(
+          `Connexion impossible vers Google Gemini (${candidate}). Vérifiez votre connexion Internet.`
+        );
+        if (attempt + 1 < maxAttempts) continue;
+        break;
+      }
+
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok) {
+        raw = data;
+        usedModel = candidate;
+        break outer;
+      }
+
+      const apiMsg = data?.error?.message || "";
+      const friendly = formatGeminiApiError(resp.status, apiMsg, candidate);
+      lastError = new Error(friendly);
+      if (isRetryable(resp.status, apiMsg) && attempt + 1 < maxAttempts) continue;
+      if (shouldFallback(resp.status, apiMsg)) break;
+      throw lastError;
+    }
+  }
+
+  if (!raw) {
+    throw new Error(
+      `${lastError?.message || formatGeminiApiError(503, "high demand", model)} (Plume a déjà relancé automatiquement et testé les modèles de secours disponibles.)`
+    );
   }
 
   const textPart = raw?.candidates?.[0]?.content?.parts?.[0]?.text || "";
@@ -243,6 +306,12 @@ async function callGeminiDirect(settings, request) {
     .trim();
 
   const parsed = JSON.parse(cleaned);
+  const warnings = [];
+  if (usedModel !== model) {
+    warnings.push(
+      `Le modèle choisi (${model}) était temporairement surchargé : la réponse a été générée automatiquement avec ${usedModel}.`
+    );
+  }
   return {
     mode: request.mode,
     detected_markup: effectiveMarkup,
@@ -250,8 +319,8 @@ async function callGeminiDirect(settings, request) {
     result_text: parsed.result_text || request.text,
     changes: parsed.changes || [],
     reformulations: parsed.reformulations || [],
-    warnings: [],
-    provider: `gemini:${model}`,
+    warnings,
+    provider: `gemini:${usedModel}`,
   };
 }
 
