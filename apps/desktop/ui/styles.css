@@ -63,6 +63,18 @@ html, body {
   display: none !important;
 }
 
+body.is-web-mode .desktop-only-settings,
+body.is-web-mode #btn-replace,
+body.is-web-mode #shortcut-hint {
+  display: none !important;
+}
+
+.desktop-only-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
 .app-shell {
   display: flex;
   flex-direction: column;
@@ -676,7 +688,7 @@ html, body {
 }
 
 .settings-drawer {
-  width: min(400px, 100%);
+  width: min(444px, 100%);
   height: 100%;
   background: var(--paper-card);
   border-left: 1px solid var(--line);
@@ -689,8 +701,17 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 20px;
+  gap: 10px;
+  padding: 14px 18px;
   border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.drawer-header-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
 }
 
 .drawer-header h2 {
@@ -698,6 +719,148 @@ html, body {
   font-family: var(--font-serif);
   font-size: 20px;
   font-weight: 500;
+  white-space: nowrap;
+}
+
+.save-state-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  color: #FFFFFF;
+  transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 80ms ease;
+}
+
+.save-state-btn:active {
+  transform: scale(0.98);
+}
+
+.save-state-btn.is-saved {
+  background: #1F6E4E;
+  border-color: #195A40;
+}
+
+.save-state-btn.is-saved:hover {
+  background: #195A40;
+}
+
+[data-theme="dark"] .save-state-btn.is-saved {
+  background: #2B8A63;
+  border-color: #36A175;
+}
+
+[data-theme="dark"] .save-state-btn.is-saved:hover {
+  background: #329A70;
+}
+
+.save-state-btn.is-dirty {
+  background: #C6362E;
+  border-color: #A52A23;
+  box-shadow: 0 0 0 2px rgba(198, 54, 46, 0.22);
+}
+
+.save-state-btn.is-dirty:hover {
+  background: #AE2C25;
+}
+
+[data-theme="dark"] .save-state-btn.is-dirty {
+  background: #DC4C44;
+  border-color: #EC665E;
+  box-shadow: 0 0 0 2px rgba(220, 76, 68, 0.28);
+}
+
+[data-theme="dark"] .save-state-btn.is-dirty:hover {
+  background: #C93E36;
+}
+
+.settings-status-strip {
+  padding: 7px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--ok-soft);
+  flex-shrink: 0;
+}
+
+.settings-status-strip.is-error {
+  background: #FDECEA;
+  color: #A52A23;
+}
+
+[data-theme="dark"] .settings-status-strip.is-error {
+  background: #3B1E1D;
+  color: #F49792;
+}
+
+.settings-unsaved-alert {
+  padding: 11px 18px;
+  background: #FEF2F1;
+  border-bottom: 1px solid #F3C4C0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .settings-unsaved-alert {
+  background: #3A1F1E;
+  border-bottom-color: #6B3431;
+}
+
+.unsaved-alert-text {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #93231D;
+}
+
+[data-theme="dark"] .unsaved-alert-text {
+  color: #F7B5B1;
+}
+
+.unsaved-alert-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.danger-outline-btn {
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #D97C76;
+  background: transparent;
+  color: #B22C25;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.danger-outline-btn:hover {
+  background: #C6362E;
+  border-color: #C6362E;
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .danger-outline-btn {
+  border-color: #C9605A;
+  color: #F49792;
+}
+
+[data-theme="dark"] .danger-outline-btn:hover {
+  background: #DC4C44;
+  border-color: #DC4C44;
+  color: #FFFFFF;
 }
 
 .drawer-body {

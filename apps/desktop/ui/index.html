@@ -246,7 +246,7 @@
 
     <!-- Pied de page discret : version, date, auteur et clés API manquantes -->
     <footer class="app-footer">
-      <span id="footer-version">Plume v0.5.1 · 2026-12-29</span>
+      <span id="footer-version">Plume v0.6.0 · 2026-12-29</span>
       <span class="footer-sep" aria-hidden="true">·</span>
       <span id="footer-author">Philippe BAQUE - philippe@baque.fr</span>
       <span id="footer-missing-keys" class="footer-keys-wrap hidden" aria-live="polite"></span>
@@ -258,11 +258,43 @@
   <div id="settings-backdrop" class="modal-backdrop hidden" aria-hidden="true">
     <aside class="settings-drawer" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="drawer-header">
-        <h2 id="settings-title">Réglages Plume</h2>
-        <button id="btn-close-settings" class="icon-btn" aria-label="Fermer les réglages">✕</button>
+        <div class="drawer-header-main">
+          <h2 id="settings-title">Réglages Plume</h2>
+          <button
+            id="btn-save-settings"
+            type="submit"
+            form="settings-form"
+            class="save-state-btn is-saved"
+            title="Tous les réglages sont enregistrés"
+          >✓ Enregistré</button>
+        </div>
+        <button id="btn-close-settings" class="icon-btn" type="button" aria-label="Fermer les réglages">✕</button>
+      </div>
+
+      <div id="settings-saved-msg" class="settings-status-strip saved-msg hidden" role="status" aria-live="polite"></div>
+
+      <div id="settings-unsaved-alert" class="settings-unsaved-alert hidden" role="alertdialog" aria-labelledby="unsaved-alert-text">
+        <p id="unsaved-alert-text" class="unsaved-alert-text">
+          Vous avez des modifications non enregistrées. Voulez-vous fermer sans enregistrer ?
+        </p>
+        <div class="unsaved-alert-actions">
+          <button id="btn-unsaved-save" type="button" class="save-state-btn is-saved compact-btn">Enregistrer et fermer</button>
+          <button id="btn-unsaved-discard" type="button" class="danger-outline-btn compact-btn">Fermer sans enregistrer</button>
+          <button id="btn-unsaved-cancel" type="button" class="secondary-btn compact-btn">Rester</button>
+        </div>
       </div>
 
       <form id="settings-form" class="drawer-body">
+        <div id="web-byok-banner" class="info-note hidden" style="display:flex;flex-direction:column;gap:8px;">
+          <div>
+            <strong>Mode Web (BYOK) :</strong> vos clés API sont stockées <strong>uniquement dans votre navigateur</strong>
+            (<code>localStorage</code>) et envoyées en mémoire le temps de chaque requête. Le serveur ne conserve ni ne partage aucune clé ni aucun texte.
+          </div>
+          <div style="display:flex;justify-content:flex-end;">
+            <button id="btn-web-clear-keys" type="button" class="danger-outline-btn compact-btn">Effacer mes clés</button>
+          </div>
+        </div>
+
         <div class="field">
           <label>Ordre personnalisé des assistants (mémorisé)</label>
           <div id="cfg-provider-chain-list" class="chain-editor" role="list" aria-label="Ordre de priorité des assistants"></div>
@@ -361,67 +393,64 @@
           <input id="cfg-mistral-model" type="text" value="mistral-small-latest" />
         </div>
 
-        <div class="section-divider">Raccourcis globaux (macOS / Windows)</div>
+        <div class="desktop-only-settings">
+          <div class="section-divider">Raccourcis globaux (macOS / Windows)</div>
 
-        <div class="field">
-          <label for="cfg-shortcut">Correction stricte de la sélection</label>
-          <input id="cfg-shortcut" type="text" value="CommandOrControl+Shift+E" />
-        </div>
-
-        <div class="field">
-          <label for="cfg-shortcut-style">Vérification de style / lourdeurs</label>
-          <input id="cfg-shortcut-style" type="text" value="CommandOrControl+Shift+Y" />
-        </div>
-
-        <div class="field">
-          <label for="cfg-shortcut-reformulate">Reformuler la sélection</label>
-          <input id="cfg-shortcut-reformulate" type="text" value="CommandOrControl+Shift+R" />
-          <small class="field-hint">Ré-enregistrés automatiquement à l’enregistrement des réglages.</small>
-        </div>
-
-        <div class="section-divider">Système &amp; intégrations</div>
-
-        <div class="field-row">
-          <label class="checkbox-label" for="cfg-launch-startup">
-            <input id="cfg-launch-startup" type="checkbox" />
-            <span>Lancer Plume automatiquement au démarrage de la session</span>
-          </label>
-        </div>
-
-        <div class="field-row">
-          <label class="checkbox-label" for="cfg-auto-updates">
-            <input id="cfg-auto-updates" type="checkbox" checked />
-            <span>Vérifier automatiquement les mises à jour au lancement</span>
-          </label>
-        </div>
-
-        <div class="field-row">
-          <label class="checkbox-label" for="cfg-bridge-enabled">
-            <input id="cfg-bridge-enabled" type="checkbox" checked />
-            <span>Activer le pont local pour l’extension Chrome</span>
-          </label>
-        </div>
-
-        <div class="field">
-          <label for="cfg-bridge-port">Port du pont local (127.0.0.1)</label>
-          <input id="cfg-bridge-port" type="number" min="1024" max="65535" value="47831" />
-        </div>
-
-        <div class="update-box">
-          <div class="update-box-row">
-            <span id="settings-update-status" class="field-hint">Version actuelle : v0.5.1 (2026-12-29)</span>
-            <button id="btn-settings-check-update" type="button" class="secondary-btn compact-btn">Vérifier</button>
+          <div class="field">
+            <label for="cfg-shortcut">Correction stricte de la sélection</label>
+            <input id="cfg-shortcut" type="text" value="CommandOrControl+Shift+E" />
           </div>
-        </div>
 
-        <div class="info-note">
-          <strong>macOS :</strong> pour capturer et remplacer le texte sélectionné dans les autres apps, autorisez Plume dans
-          <em>Réglages Système → Confidentialité et sécurité → Accessibilité</em>.
-        </div>
+          <div class="field">
+            <label for="cfg-shortcut-style">Vérification de style / lourdeurs</label>
+            <input id="cfg-shortcut-style" type="text" value="CommandOrControl+Shift+Y" />
+          </div>
 
-        <div class="drawer-footer">
-          <span id="settings-saved-msg" class="saved-msg hidden">Réglages enregistrés</span>
-          <button type="submit" class="primary-btn">Enregistrer</button>
+          <div class="field">
+            <label for="cfg-shortcut-reformulate">Reformuler la sélection</label>
+            <input id="cfg-shortcut-reformulate" type="text" value="CommandOrControl+Shift+R" />
+            <small class="field-hint">Ré-enregistrés automatiquement à l’enregistrement des réglages.</small>
+          </div>
+
+          <div class="section-divider">Système &amp; intégrations</div>
+
+          <div class="field-row">
+            <label class="checkbox-label" for="cfg-launch-startup">
+              <input id="cfg-launch-startup" type="checkbox" />
+              <span>Lancer Plume automatiquement au démarrage de la session</span>
+            </label>
+          </div>
+
+          <div class="field-row">
+            <label class="checkbox-label" for="cfg-auto-updates">
+              <input id="cfg-auto-updates" type="checkbox" checked />
+              <span>Vérifier automatiquement les mises à jour au lancement</span>
+            </label>
+          </div>
+
+          <div class="field-row">
+            <label class="checkbox-label" for="cfg-bridge-enabled">
+              <input id="cfg-bridge-enabled" type="checkbox" checked />
+              <span>Activer le pont local pour l’extension Chrome</span>
+            </label>
+          </div>
+
+          <div class="field">
+            <label for="cfg-bridge-port">Port du pont local (127.0.0.1)</label>
+            <input id="cfg-bridge-port" type="number" min="1024" max="65535" value="47831" />
+          </div>
+
+          <div class="update-box">
+            <div class="update-box-row">
+              <span id="settings-update-status" class="field-hint">Version actuelle : v0.6.0 (2026-12-29)</span>
+              <button id="btn-settings-check-update" type="button" class="secondary-btn compact-btn">Vérifier</button>
+            </div>
+          </div>
+
+          <div class="info-note">
+            <strong>macOS :</strong> pour capturer et remplacer le texte sélectionné dans les autres apps, autorisez Plume dans
+            <em>Réglages Système → Confidentialité et sécurité → Accessibilité</em>.
+          </div>
         </div>
       </form>
     </aside>
@@ -460,9 +489,9 @@
         </section>
 
         <section class="help-section">
-          <h3>Ordre de priorité personnalisable (v0.5.1)</h3>
+          <h3>Ordre de priorité personnalisable (v0.6.0)</h3>
           <p>
-            Puisque Mistral AI est devenu payant, <strong>Plume v0.5.1</strong> utilise par défaut la chaîne gratuite-d’abord
+            Puisque Mistral AI est devenu payant, <strong>Plume v0.6.0</strong> utilise par défaut la chaîne gratuite-d’abord
             <strong>Gemini → Groq → LanguageTool → Mistral AI</strong>. Tout moteur sans clé API (ou non applicable au mode demandé)
             est sauté automatiquement. Vous pouvez <strong>réordonner librement les 4 moteurs</strong> dans
             <em>Réglages</em> avec les flèches <strong>↑ / ↓</strong> ou les préréglages : votre ordre est
@@ -543,7 +572,7 @@
         <section class="help-section about-card">
           <div class="about-row">
             <strong>Version</strong>
-            <span id="about-version">v0.5.1</span>
+            <span id="about-version">v0.6.0</span>
           </div>
           <div class="about-row">
             <strong>Date de version</strong>

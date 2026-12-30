@@ -328,7 +328,10 @@ pub async fn verify_french_word_wiktionary(
 
     let resp = http
         .get("https://fr.wiktionary.org/w/api.php")
-        .header("User-Agent", "Plume/0.5.1 (philippe@baque.fr)")
+        .header(
+            "User-Agent",
+            concat!("Plume/", env!("CARGO_PKG_VERSION"), " (philippe@baque.fr)"),
+        )
         .query(&[
             ("action", "query"),
             ("titles", trimmed),

@@ -2,14 +2,15 @@
 resolver = "2"
 members = [
     "crates/plume-core",
+    "crates/plume-web",
     "apps/desktop/src-tauri",
 ]
 # Allow `cargo test` and `cargo build` to succeed cleanly even on headless Linux
 # environments without GTK/WebKit system libraries installed.
-default-members = ["crates/plume-core"]
+default-members = ["crates/plume-core", "crates/plume-web"]
 
 [workspace.package]
-version = "0.5.1"
+version = "0.6.0"
 edition = "2021"
 license = "MIT"
 authors = ["Philippe BAQUE <philippe@baque.fr>"]

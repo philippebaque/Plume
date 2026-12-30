@@ -1,0 +1,41 @@
+services:
+  plume-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: plume-web:latest
+    container_name: plume-web
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      PLUME_HOST: "0.0.0.0"
+      PLUME_PORT: "8080"
+      PLUME_STATIC_DIR: "/app/ui"
+      # Sécurité anti-SSRF : laissé à 0 par défaut en exposition publique.
+      # Passez à 1 uniquement si vous utilisez un serveur LanguageTool privé
+      # (décommentez également le bloc languagetool ci-dessous).
+      PLUME_ALLOW_CUSTOM_LT_URL: "0"
+    # Limites raisonnables pour un conteneur stateless léger
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  # Optionnel : serveur LanguageTool auto-hébergé (sans limite de 20 req/min).
+  # Décommentez ce bloc et passez PLUME_ALLOW_CUSTOM_LT_URL à "1" ci-dessus,
+  # puis configurez dans Réglages → LanguageTool : http://languagetool:8010/v2/check
+  # (attention : consomme ~1,5 à 2 Go de RAM).
+  # languagetool:
+  #   image: erikvl87/languagetool:latest
+  #   container_name: plume-languagetool
+  #   restart: unless-stopped
+  #   environment:
+  #     langtool_languageModel: /ngrams

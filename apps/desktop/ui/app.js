@@ -5,11 +5,92 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.5.1",
+    version: "0.6.0",
     release_date: "2026-12-29",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
   };
+
+  // Mode Web BYOK (détecté automatiquement via GET /health sur plume-web / Docker)
+  const WEB_STORAGE_KEY = "plume-web-settings";
+  let isWebMode = false;
+  let webModeProbed = false;
+  let webAllowCustomLtUrl = false;
+
+  function loadWebSettings() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(WEB_STORAGE_KEY) || "{}");
+      return {
+        geminiApiKey: String(raw.geminiApiKey || ""),
+        model: String(raw.model || "gemini-3.5-flash-lite"),
+        thinkingLevel: String(raw.thinkingLevel || "low"),
+        groqApiKey: String(raw.groqApiKey || ""),
+        groqModel: String(raw.groqModel || "openai/gpt-oss-120b"),
+        mistralApiKey: String(raw.mistralApiKey || ""),
+        mistralModel: String(raw.mistralModel || "mistral-small-latest"),
+        languagetoolEnabled: raw.languagetoolEnabled !== false,
+        languagetoolUrl: String(raw.languagetoolUrl || ""),
+        providerChain: Array.isArray(raw.providerChain) ? raw.providerChain : null,
+      };
+    } catch {
+      return {
+        geminiApiKey: "",
+        model: "gemini-3.5-flash-lite",
+        thinkingLevel: "low",
+        groqApiKey: "",
+        groqModel: "openai/gpt-oss-120b",
+        mistralApiKey: "",
+        mistralModel: "mistral-small-latest",
+        languagetoolEnabled: true,
+        languagetoolUrl: "",
+        providerChain: null,
+      };
+    }
+  }
+
+  function saveWebSettings(next) {
+    try {
+      localStorage.setItem(WEB_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function maskApiKey(key) {
+    const k = String(key || "").trim();
+    if (!k) return "";
+    if (k.length <= 8) return "••••";
+    return `${k.slice(0, 4)}…${k.slice(-4)}`;
+  }
+
+  function buildWebCredentials() {
+    const ws = loadWebSettings();
+    return {
+      gemini_api_key: ws.geminiApiKey.trim(),
+      model: activeModel || ws.model || "gemini-3.5-flash-lite",
+      thinking_level: ws.thinkingLevel || "low",
+      groq_api_key: ws.groqApiKey.trim(),
+      groq_model: ws.groqModel || "openai/gpt-oss-120b",
+      mistral_api_key: ws.mistralApiKey.trim(),
+      mistral_model: ws.mistralModel || "mistral-small-latest",
+      provider_chain: normalizeProviderChain(ws.providerChain || activeProviderChain),
+      languagetool_enabled: ws.languagetoolEnabled !== false,
+      languagetool_url: webAllowCustomLtUrl ? ws.languagetoolUrl.trim() : "",
+    };
+  }
+
+  function buildWebConfigSummary(ws) {
+    return {
+      has_api_key: Boolean(ws.geminiApiKey.trim()),
+      api_key_masked: maskApiKey(ws.geminiApiKey),
+      has_groq_key: Boolean(ws.groqApiKey.trim()),
+      groq_key_masked: maskApiKey(ws.groqApiKey),
+      has_mistral_key: Boolean(ws.mistralApiKey.trim()),
+      mistral_key_masked: maskApiKey(ws.mistralApiKey),
+      languagetool_enabled: ws.languagetoolEnabled !== false,
+      provider_chain: normalizeProviderChain(ws.providerChain || activeProviderChain),
+    };
+  }
 
   const DEFAULT_PROVIDER_CHAIN = ["gemini", "groq", "languagetool", "mistral"];
 
@@ -110,8 +191,13 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     btnCloseHelp: document.getElementById("btn-close-help"),
     helpBackdrop: document.getElementById("help-backdrop"),
     btnSettings: document.getElementById("btn-settings"),
+    btnSaveSettings: document.getElementById("btn-save-settings"),
     btnCloseSettings: document.getElementById("btn-close-settings"),
     settingsBackdrop: document.getElementById("settings-backdrop"),
+    settingsUnsavedAlert: document.getElementById("settings-unsaved-alert"),
+    btnUnsavedSave: document.getElementById("btn-unsaved-save"),
+    btnUnsavedDiscard: document.getElementById("btn-unsaved-discard"),
+    btnUnsavedCancel: document.getElementById("btn-unsaved-cancel"),
     settingsForm: document.getElementById("settings-form"),
     cfgProviderChainList: document.getElementById("cfg-provider-chain-list"),
     cfgApiKey: document.getElementById("cfg-api-key"),
@@ -761,12 +847,30 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     clearBanners();
     setLoading(true);
     try {
-      const resp = isTauri
-        ? await invoke("check_local_typography", {
+      let resp;
+      if (isTauri) {
+        resp = await invoke("check_local_typography", {
+          text,
+          markup: el.selectMarkup.value,
+        });
+      } else if (isWebMode) {
+        const webResp = await fetch("/api/web/typography", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
             text,
+            mode: "strict",
             markup: el.selectMarkup.value,
-          })
-        : localTypographyFallback(text);
+            preserve_markup: el.preserveMarkup.checked,
+          }),
+        });
+        if (!webResp.ok) {
+          throw new Error("Erreur typographie locale.");
+        }
+        resp = await webResp.json();
+      } else {
+        resp = localTypographyFallback(text);
+      }
       renderResponse(resp);
     } catch (err) {
       showError(String(err));
@@ -846,6 +950,23 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       if (isTauri) {
         const resp = await invoke("process_text", { request });
         renderResponse(resp);
+      } else if (isWebMode) {
+        const webResp = await fetch("/api/web/process", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            credentials: buildWebCredentials(),
+            request,
+          }),
+        });
+        if (!webResp.ok) {
+          const data = await webResp.json().catch(() => ({}));
+          throw new Error(
+            data.error ||
+              "Aucun moteur disponible : ajoutez votre clé Gemini, Groq ou Mistral AI dans Réglages."
+          );
+        }
+        renderResponse(await webResp.json());
       } else {
         const bridgeResp = await fetch("http://127.0.0.1:47831/api/process", {
           method: "POST",
@@ -1047,12 +1168,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         const next = [...activeProviderChain];
         [next[idx], next[target]] = [next[target], next[idx]];
         activeProviderChain = next;
-        try {
-          localStorage.setItem("plume-provider-chain", JSON.stringify(activeProviderChain));
-        } catch {
-          /* ignore */
-        }
         renderProviderChainEditor();
+        refreshSettingsDirty();
       });
     });
   }
@@ -1061,13 +1178,9 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     btn.addEventListener("click", () => {
       const ids = String(btn.dataset.chainPreset || "").split(",").map((s) => s.trim()).filter(Boolean);
       activeProviderChain = normalizeProviderChain(ids);
-      try {
-        localStorage.setItem("plume-provider-chain", JSON.stringify(activeProviderChain));
-      } catch {
-        /* ignore */
-      }
       renderProviderChainEditor();
-      showToast("Ordre mis à jour (pensez à enregistrer)");
+      refreshSettingsDirty();
+      showToast("Ordre modifié — cliquez sur Enregistrer");
     });
   });
 
@@ -1126,8 +1239,75 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     });
   }
 
+  function applyWebSettingsToUi(ws) {
+    const summary = buildWebConfigSummary(ws);
+    lastConfigSummary = summary;
+    activeProviderChain = summary.provider_chain;
+    syncModelSelectors(ws.model || "gemini-3.5-flash-lite");
+    if (el.cfgThinkingLevel) el.cfgThinkingLevel.value = ws.thinkingLevel || "low";
+    if (el.cfgGroqModel) el.cfgGroqModel.value = ws.groqModel || "openai/gpt-oss-120b";
+    if (el.cfgMistralModel) el.cfgMistralModel.value = ws.mistralModel || "mistral-small-latest";
+    if (el.cfgLtEnabled) el.cfgLtEnabled.checked = ws.languagetoolEnabled !== false;
+    if (el.cfgLtUrl) {
+      el.cfgLtUrl.value = ws.languagetoolUrl || "";
+      el.cfgLtUrl.disabled = !webAllowCustomLtUrl;
+      if (!webAllowCustomLtUrl) {
+        el.cfgLtUrl.title = "Désactivé sur ce serveur Web (sécurité anti-SSRF) : API publique utilisée.";
+      }
+    }
+    if (el.cfgKeyStatus) {
+      el.cfgKeyStatus.classList.toggle("key-ok", summary.has_api_key);
+      el.cfgKeyStatus.textContent = summary.has_api_key
+        ? `✓ Clé enregistrée dans votre navigateur (${summary.api_key_masked}). Laissez vide pour la conserver.`
+        : "Aucune clé Gemini dans ce navigateur (ignoré automatiquement si vide).";
+    }
+    if (el.cfgGroqStatus) {
+      el.cfgGroqStatus.classList.toggle("key-ok", summary.has_groq_key);
+      el.cfgGroqStatus.textContent = summary.has_groq_key
+        ? `✓ Clé Groq enregistrée dans votre navigateur (${summary.groq_key_masked}). Laissez vide pour la conserver.`
+        : "Filet de sécurité ultra rapide et gratuit (ignoré si vide).";
+    }
+    if (el.cfgMistralStatus) {
+      el.cfgMistralStatus.classList.toggle("key-ok", summary.has_mistral_key);
+      el.cfgMistralStatus.textContent = summary.has_mistral_key
+        ? `✓ Clé Mistral enregistrée dans votre navigateur (${summary.mistral_key_masked}). Laissez vide pour la conserver.`
+        : "Meilleure alternative pour le français (payant mais peu cher ; ignoré si vide).";
+    }
+    renderProviderChainEditor();
+    renderFooterMissingKeys(summary);
+  }
+
   async function loadSettings() {
     if (!isTauri) {
+      if (!webModeProbed) {
+        webModeProbed = true;
+        try {
+          const r = await fetch("/health");
+          const h = r.ok ? await r.json() : null;
+          if (h && h.mode === "web" && h.byok) {
+            isWebMode = true;
+            webAllowCustomLtUrl = Boolean(h.allow_custom_lt_url);
+            document.body.classList.add("is-web-mode");
+            const banner = document.getElementById("web-byok-banner");
+            if (banner) banner.classList.remove("hidden");
+            applyAppInfo({
+              ...APP_FALLBACK_INFO,
+              version: h.version || APP_FALLBACK_INFO.version,
+              release_date: h.release_date || APP_FALLBACK_INFO.release_date,
+              author: h.author || APP_FALLBACK_INFO.author,
+            });
+          }
+        } catch {
+          /* pas de serveur plume-web : aperçu navigateur simple */
+        }
+      }
+
+      if (isWebMode) {
+        el.statusSubtitle.textContent = "Version Web (BYOK — vos clés restent dans ce navigateur)";
+        applyWebSettingsToUi(loadWebSettings());
+        return;
+      }
+
       el.statusSubtitle.textContent = "Aperçu navigateur (pont local si actif)";
       applyAppInfo(APP_FALLBACK_INFO);
       syncModelSelectors(activeModel);
@@ -1219,15 +1399,124 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     }
   }
 
-  function openSettings(focusFieldId) {
+  let savedSettingsSnapshot = "";
+  let settingsDirty = false;
+  let pendingCloseAction = null;
+
+  function getSettingsSnapshot() {
+    return JSON.stringify({
+      providerChain: activeProviderChain,
+      apiKey: el.cfgApiKey ? el.cfgApiKey.value : "",
+      model: el.cfgModel ? el.cfgModel.value : "",
+      thinkingLevel: el.cfgThinkingLevel ? el.cfgThinkingLevel.value : "",
+      groqKey: el.cfgGroqKey ? el.cfgGroqKey.value : "",
+      groqModel: el.cfgGroqModel ? el.cfgGroqModel.value : "",
+      ltEnabled: el.cfgLtEnabled ? el.cfgLtEnabled.checked : true,
+      ltUrl: el.cfgLtUrl ? el.cfgLtUrl.value : "",
+      mistralKey: el.cfgMistralKey ? el.cfgMistralKey.value : "",
+      mistralModel: el.cfgMistralModel ? el.cfgMistralModel.value : "",
+      shortcut: el.cfgShortcut ? el.cfgShortcut.value : "",
+      shortcutStyle: el.cfgShortcutStyle ? el.cfgShortcutStyle.value : "",
+      shortcutReformulate: el.cfgShortcutReformulate ? el.cfgShortcutReformulate.value : "",
+      launchStartup: el.cfgLaunchStartup ? el.cfgLaunchStartup.checked : false,
+      autoUpdates: el.cfgAutoUpdates ? el.cfgAutoUpdates.checked : true,
+      bridgeEnabled: el.cfgBridgeEnabled ? el.cfgBridgeEnabled.checked : true,
+      bridgePort: el.cfgBridgePort ? el.cfgBridgePort.value : "47831",
+    });
+  }
+
+  function setSettingsDirty(dirty) {
+    settingsDirty = Boolean(dirty);
+    if (!el.btnSaveSettings) return;
+    el.btnSaveSettings.classList.toggle("is-dirty", settingsDirty);
+    el.btnSaveSettings.classList.toggle("is-saved", !settingsDirty);
+    el.btnSaveSettings.textContent = settingsDirty ? "Enregistrer" : "✓ Enregistré";
+    el.btnSaveSettings.title = settingsDirty
+      ? "Modifications non enregistrées — cliquez pour enregistrer"
+      : "Tous les réglages sont enregistrés";
+  }
+
+  function hideUnsavedAlert() {
+    pendingCloseAction = null;
+    if (el.settingsUnsavedAlert) {
+      el.settingsUnsavedAlert.classList.add("hidden");
+    }
+  }
+
+  function markSettingsSaved() {
+    savedSettingsSnapshot = getSettingsSnapshot();
+    setSettingsDirty(false);
+    if (el.settingsUnsavedAlert) {
+      el.settingsUnsavedAlert.classList.add("hidden");
+    }
+  }
+
+  function refreshSettingsDirty() {
+    if (!savedSettingsSnapshot) return;
+    const isDirty = getSettingsSnapshot() !== savedSettingsSnapshot;
+    setSettingsDirty(isDirty);
+    if (!isDirty) {
+      hideUnsavedAlert();
+    } else if (el.settingsSavedMsg) {
+      el.settingsSavedMsg.classList.add("hidden");
+    }
+  }
+
+  function isSettingsOpen() {
+    return el.settingsBackdrop && !el.settingsBackdrop.classList.contains("hidden");
+  }
+
+  function forceCloseSettings() {
+    if (settingsDirty && savedSettingsSnapshot) {
+      try {
+        const saved = JSON.parse(savedSettingsSnapshot);
+        if (saved.model) syncModelSelectors(saved.model);
+        if (Array.isArray(saved.providerChain)) {
+          activeProviderChain = normalizeProviderChain(saved.providerChain);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    const nextAction = pendingCloseAction;
+    hideUnsavedAlert();
+    setSettingsDirty(false);
+    el.settingsBackdrop.classList.add("hidden");
+    el.settingsBackdrop.setAttribute("aria-hidden", "true");
+    if (typeof nextAction === "function") {
+      nextAction();
+    }
+  }
+
+  function requestCloseSettings(onProceed) {
+    if (!isSettingsOpen()) {
+      if (typeof onProceed === "function") onProceed();
+      return true;
+    }
+    if (!settingsDirty) {
+      pendingCloseAction = typeof onProceed === "function" ? onProceed : null;
+      forceCloseSettings();
+      return true;
+    }
+    pendingCloseAction = typeof onProceed === "function" ? onProceed : null;
+    if (el.settingsUnsavedAlert) {
+      el.settingsUnsavedAlert.classList.remove("hidden");
+      if (el.btnUnsavedSave) el.btnUnsavedSave.focus();
+    }
+    return false;
+  }
+
+  async function openSettings(focusFieldId) {
     closeHelp();
     closeForgotten();
+    hideUnsavedAlert();
     el.settingsSavedMsg.classList.add("hidden");
     el.settingsSavedMsg.classList.remove("is-error");
     el.cfgApiKey.value = "";
     if (el.cfgMistralKey) el.cfgMistralKey.value = "";
     if (el.cfgGroqKey) el.cfgGroqKey.value = "";
-    loadSettings();
+    await loadSettings();
+    markSettingsSaved();
     el.settingsBackdrop.classList.remove("hidden");
     el.settingsBackdrop.setAttribute("aria-hidden", "false");
     if (typeof focusFieldId === "string" && focusFieldId) {
@@ -1242,12 +1531,19 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   }
 
   function closeSettings() {
-    el.settingsBackdrop.classList.add("hidden");
-    el.settingsBackdrop.setAttribute("aria-hidden", "true");
+    return requestCloseSettings();
   }
 
   function openHelp() {
-    closeSettings();
+    if (isSettingsOpen() && settingsDirty) {
+      requestCloseSettings(() => {
+        closeForgotten();
+        el.helpBackdrop.classList.remove("hidden");
+        el.helpBackdrop.setAttribute("aria-hidden", "false");
+      });
+      return;
+    }
+    forceCloseSettings();
     closeForgotten();
     el.helpBackdrop.classList.remove("hidden");
     el.helpBackdrop.setAttribute("aria-hidden", "false");
@@ -1331,6 +1627,25 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     if (e.target === el.settingsBackdrop) closeSettings();
   });
 
+  if (el.btnUnsavedSave) {
+    el.btnUnsavedSave.addEventListener("click", () => {
+      if (typeof el.settingsForm.requestSubmit === "function") {
+        el.settingsForm.requestSubmit();
+      } else {
+        el.settingsForm.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+      }
+    });
+  }
+  if (el.btnUnsavedDiscard) {
+    el.btnUnsavedDiscard.addEventListener("click", () => forceCloseSettings());
+  }
+  if (el.btnUnsavedCancel) {
+    el.btnUnsavedCancel.addEventListener("click", () => hideUnsavedAlert());
+  }
+
+  el.settingsForm.addEventListener("input", () => refreshSettingsDirty());
+  el.settingsForm.addEventListener("change", () => refreshSettingsDirty());
+
   el.btnHelp.addEventListener("click", openHelp);
   el.btnCloseHelp.addEventListener("click", closeHelp);
   el.helpBackdrop.addEventListener("click", (e) => {
@@ -1353,21 +1668,82 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         lastConfigSummary.languagetool_enabled = el.cfgLtEnabled.checked;
       }
       renderProviderChainEditor();
+      refreshSettingsDirty();
+    });
+  }
+
+  const btnWebClearKeys = document.getElementById("btn-web-clear-keys");
+  if (btnWebClearKeys) {
+    btnWebClearKeys.addEventListener("click", () => {
+      const ws = loadWebSettings();
+      ws.geminiApiKey = "";
+      ws.groqApiKey = "";
+      ws.mistralApiKey = "";
+      saveWebSettings(ws);
+      el.cfgApiKey.value = "";
+      if (el.cfgGroqKey) el.cfgGroqKey.value = "";
+      if (el.cfgMistralKey) el.cfgMistralKey.value = "";
+      applyWebSettingsToUi(ws);
+      markSettingsSaved();
+      el.settingsSavedMsg.textContent = "✓ Vos clés ont été effacées de ce navigateur";
+      el.settingsSavedMsg.classList.remove("is-error", "hidden");
+      showToast("Clés API effacées du navigateur");
     });
   }
 
   el.settingsForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const closeAfterSave = Boolean(
+      el.settingsUnsavedAlert && !el.settingsUnsavedAlert.classList.contains("hidden")
+    );
     el.settingsSavedMsg.classList.remove("is-error");
     try {
       localStorage.setItem("plume-provider-chain", JSON.stringify(activeProviderChain));
     } catch {
       /* ignore */
     }
-    if (!isTauri) {
-      el.settingsSavedMsg.textContent = "Ordre mémorisé en local (pont Tauri inactif)";
+    if (isWebMode) {
+      const prev = loadWebSettings();
+      const next = {
+        geminiApiKey: el.cfgApiKey.value.trim() || prev.geminiApiKey,
+        model: el.cfgModel.value || "gemini-3.5-flash-lite",
+        thinkingLevel: el.cfgThinkingLevel ? el.cfgThinkingLevel.value : "low",
+        groqApiKey:
+          el.cfgGroqKey && el.cfgGroqKey.value.trim()
+            ? el.cfgGroqKey.value.trim()
+            : prev.groqApiKey,
+        groqModel: el.cfgGroqModel
+          ? el.cfgGroqModel.value.trim() || "openai/gpt-oss-120b"
+          : "openai/gpt-oss-120b",
+        mistralApiKey:
+          el.cfgMistralKey && el.cfgMistralKey.value.trim()
+            ? el.cfgMistralKey.value.trim()
+            : prev.mistralApiKey,
+        mistralModel: el.cfgMistralModel
+          ? el.cfgMistralModel.value.trim() || "mistral-small-latest"
+          : "mistral-small-latest",
+        languagetoolEnabled: el.cfgLtEnabled ? el.cfgLtEnabled.checked : true,
+        languagetoolUrl: el.cfgLtUrl ? el.cfgLtUrl.value.trim() : "",
+        providerChain: normalizeProviderChain(activeProviderChain),
+      };
+      saveWebSettings(next);
+      el.cfgApiKey.value = "";
+      if (el.cfgGroqKey) el.cfgGroqKey.value = "";
+      if (el.cfgMistralKey) el.cfgMistralKey.value = "";
+      applyWebSettingsToUi(next);
+      markSettingsSaved();
+      el.settingsSavedMsg.textContent = "✓ Réglages enregistrés dans ce navigateur (jamais sur le serveur)";
       el.settingsSavedMsg.classList.remove("hidden");
-      showToast("Ordre mémorisé en aperçu navigateur");
+      showToast("Réglages enregistrés dans votre navigateur");
+      if (closeAfterSave) forceCloseSettings();
+      return;
+    }
+    if (!isTauri) {
+      markSettingsSaved();
+      el.settingsSavedMsg.textContent = "✓ Réglages enregistrés en local (pont Tauri inactif)";
+      el.settingsSavedMsg.classList.remove("hidden");
+      showToast("Réglages mémorisés en aperçu navigateur");
+      if (closeAfterSave) forceCloseSettings();
       return;
     }
     try {
@@ -1400,9 +1776,11 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       if (el.cfgMistralKey) el.cfgMistralKey.value = "";
       if (el.cfgGroqKey) el.cfgGroqKey.value = "";
       await loadSettings();
+      markSettingsSaved();
       el.settingsSavedMsg.textContent = "✓ Réglages enregistrés";
       el.settingsSavedMsg.classList.remove("hidden");
       showToast("Réglages enregistrés");
+      if (closeAfterSave) forceCloseSettings();
     } catch (err) {
       el.settingsSavedMsg.textContent = `Erreur : ${err}`;
       el.settingsSavedMsg.classList.add("is-error");
@@ -1414,7 +1792,14 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   // Raccourcis internes de l'application
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      closeSettings();
+      if (isSettingsOpen()) {
+        if (el.settingsUnsavedAlert && !el.settingsUnsavedAlert.classList.contains("hidden")) {
+          hideUnsavedAlert();
+        } else {
+          requestCloseSettings();
+        }
+        return;
+      }
       closeHelp();
       closeLexicon();
       closeForgotten();
@@ -1751,7 +2136,11 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   }
 
   function openLexicon(kind, forcedWord = "") {
-    closeSettings();
+    if (isSettingsOpen() && settingsDirty) {
+      requestCloseSettings(() => openLexicon(kind, forcedWord));
+      return;
+    }
+    forceCloseSettings();
     closeHelp();
     closeForgotten();
     currentLexKind = kind;
@@ -2049,6 +2438,23 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       let resp;
       if (isTauri) {
         resp = await invoke("lookup_lexicon", { request });
+      } else if (isWebMode) {
+        const webResp = await fetch("/api/web/lexicon", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            credentials: buildWebCredentials(),
+            request,
+          }),
+        });
+        if (!webResp.ok) {
+          const data = await webResp.json().catch(() => ({}));
+          throw new Error(
+            data.error ||
+              "Ajoutez votre clé Gemini, Groq ou Mistral AI dans Réglages pour interroger les outils de langue."
+          );
+        }
+        resp = await webResp.json();
       } else {
         const bridgeResp = await fetch("http://127.0.0.1:47831/api/lexicon", {
           method: "POST",
@@ -2686,6 +3092,20 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       const request = { exclude_words: excludeWords, model: activeModel };
       if (isTauri) {
         resp = await invoke("generate_forgotten_word", { request });
+      } else if (isWebMode) {
+        const webResp = await fetch("/api/web/forgotten-word", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            credentials: buildWebCredentials(),
+            request,
+          }),
+        });
+        if (!webResp.ok) {
+          const data = await webResp.json().catch(() => ({}));
+          throw new Error(data.error || "Aucune clé API configurée");
+        }
+        resp = await webResp.json();
       } else {
         const bridgeResp = await fetch("http://127.0.0.1:47831/api/forgotten-word", {
           method: "POST",
@@ -2749,7 +3169,11 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   }
 
   function openForgotten() {
-    closeSettings();
+    if (isSettingsOpen() && settingsDirty) {
+      requestCloseSettings(() => openForgotten());
+      return;
+    }
+    forceCloseSettings();
     closeHelp();
     closeLexicon();
     fwEl.backdrop.classList.remove("hidden");

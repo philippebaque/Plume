@@ -1,0 +1,11 @@
+target/
+.git/
+.github/
+apps/desktop/src-tauri/
+apps/extension/
+*.dmg
+*.exe
+*.msi
+*.zip
+*.log
+.DS_Store
