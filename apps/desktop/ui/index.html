@@ -100,6 +100,10 @@
         <span class="lex-rail-dot" aria-hidden="true"></span>
         <span>Étymologie</span>
       </button>
+      <button id="rail-figures" class="lex-rail-btn lex-color-figures" type="button" title="Guide des 14 figures de style, effet visé, risque de lourdeur et ressources externes">
+        <span class="lex-rail-dot" aria-hidden="true"></span>
+        <span>Figures de style</span>
+      </button>
       <button id="rail-forgotten" class="lex-rail-btn lex-color-forgotten" type="button" title="Découvrir un mot oublié de la langue française (Gemini en priorité pour économiser les jetons Mistral)">
         <span class="lex-rail-dot" aria-hidden="true"></span>
         <span>Mot oublié</span>
@@ -223,6 +227,7 @@
                 Choisissez un mode, ou sélectionnez du texte dans n’importe quelle application puis appuyez sur le raccourci global.
               </p>
             </div>
+            <div id="style-figures-bar" class="style-figures-bar hidden" aria-label="Figures de style détectées"></div>
             <div id="output-text" class="result-prose hidden" contenteditable="false"></div>
           </div>
 
@@ -253,7 +258,7 @@
 
     <!-- Pied de page discret : version, date, auteur et clés API manquantes -->
     <footer class="app-footer">
-      <span id="footer-version">Plume v0.8.0 · 2026-12-30</span>
+      <span id="footer-version">Plume v0.9.0 · 2026-12-30</span>
       <span class="footer-sep" aria-hidden="true">·</span>
       <span id="footer-author">Philippe BAQUE - philippe@baque.fr</span>
       <span id="footer-missing-keys" class="footer-keys-wrap hidden" aria-live="polite"></span>
@@ -469,7 +474,7 @@
 
           <div class="update-box">
             <div class="update-box-row">
-              <span id="settings-update-status" class="field-hint">Version actuelle : v0.8.0 (2026-12-30)</span>
+              <span id="settings-update-status" class="field-hint">Version actuelle : v0.9.0 (2026-12-30)</span>
               <button id="btn-settings-check-update" type="button" class="secondary-btn compact-btn">Vérifier</button>
             </div>
           </div>
@@ -506,9 +511,8 @@
           <ul class="help-list">
             <li><strong>Correction stricte :</strong> corrige uniquement l’orthographe, la grammaire, la conjugaison et la typographie française (espaces insécables, guillemets, majuscules) sans reformuler ni changer le registre, et liste chaque correction.</li>
             <li><strong>Préserver le balisage &amp; anti-instruction :</strong> actif par défaut pour Markdown, LaTeX et HTML afin de protéger les balises, variables, URL, e-mails et noms propres ; les ordres ou questions présents dans le texte ne sont jamais exécutés.</li>
-            <li><strong>Style &amp; lourdeurs :</strong> signale les répétitions, phrases trop longues et tournures passives sans réécrire le texte, avec suggestions entre parenthèses.</li>
-            <li><strong>Reformuler :</strong> propose jusqu’à 6 registres au choix (<em>Plus clair</em> coché par défaut pour des réponses rapides, plus 5 autres tons optionnels).</li>
-            <li><strong>Outils de langue (sous les modes) :</strong> <em>Dictionnaire</em> (définition structurée style Larousse / Le Robert avec liens vers les sources), <em>Conjugaison</em> complète avec aide sur l’usage des temps en français (y compris hors-ligne), <em>Synonymes</em>, <em>Antonymes</em>, <em>Étymologie</em> et <em>Mot oublié</em>.</li>
+            <li><strong>Style &amp; lourdeurs &amp; Figures de style :</strong> signale les répétitions, phrases trop longues et tournures passives sans réécrire le texte, avec suggestions entre parenthèses, et repère les <strong>figures de style</strong> (4 familles : <em>Analogie</em>, <em>Amplification &amp; insistance</em>, <em>Opposition &amp; atténuation</em>, <em>Substitution &amp; sonorité</em>) selon la méthode en 3 étapes. Cliquer sur une figure détectée ouvre sa fiche détaillée.</li>
+            <li><strong>Outils de langue (sous les modes) :</strong> <em>Dictionnaire</em> (définition structurée style Larousse / Le Robert avec liens vers les sources), <em>Conjugaison</em> complète avec aide sur l’usage des temps en français (y compris hors-ligne), <em>Synonymes</em>, <em>Antonymes</em>, <em>Étymologie</em>, <em>Figures de style</em> (guide hors-ligne des 14 procédés avec exemples, recommandations sur la lourdeur et sites externes) et <em>Mot oublié</em>.</li>
             <li><strong>Mot oublié (anti-hallucination) :</strong> fiche éducative et ludique en 6 blocs (accroche avec audio <code>fr-FR</code>, raccourci «&nbsp;Au lieu de dire…&nbsp;», nuance unique, 3 contextes prêts à copier, défi du jour avec série/carnet persistants, accordéon «&nbsp;Pour les curieux&nbsp;»). Les mots ne sont plus inventés par l’IA : ils sont tirés <strong>sans remise parmi 218 vrais mots oubliés français vérifiés sur le Wiktionnaire</strong> (badge <code>✓ Wiktionnaire</code>), avec contrôle en direct et température modérée via <strong>Gemini → Groq → Mistral AI</strong>.</li>
             <li><strong>Services macOS (clic droit dans Mail, Notes, Safari…) :</strong> sélectionnez du texte puis faites <em>Clic droit → Services → Plume — Corriger / Reformuler / Dictionnaire / Conjugaison / Synonymes / Antonymes / Étymologie</em>.</li>
             <li><strong>Typo locale :</strong> vérifie instantanément hors-ligne les espaces insécables, les guillemets français et les virgules.</li>
@@ -516,9 +520,9 @@
         </section>
 
         <section class="help-section">
-          <h3>Ordre de priorité personnalisable &amp; moteur forcé (v0.8.0)</h3>
+          <h3>Ordre de priorité personnalisable &amp; moteur forcé (v0.9.0)</h3>
           <p>
-            Puisque Mistral AI est devenu payant, <strong>Plume v0.8.0</strong> utilise par défaut la chaîne gratuite-d’abord
+            Puisque Mistral AI est devenu payant, <strong>Plume v0.9.0</strong> utilise par défaut la chaîne gratuite-d’abord
             <strong>Gemini → Groq → LanguageTool → Grammalecte → Mistral AI</strong>. Tout moteur sans clé API (ou non applicable au mode demandé)
             est sauté automatiquement. Vous pouvez <strong>réordonner librement les 5 moteurs</strong> dans
             <em>Réglages</em> avec les flèches <strong>↑ / ↓</strong> ou les préréglages (<em>Gratuit d’abord</em>, <em>Local d’abord</em>, <em>Meilleur en FR</em>, <em>Règles d’abord</em>) : votre ordre est
@@ -618,7 +622,7 @@
         <section class="help-section about-card">
           <div class="about-row">
             <strong>Version</strong>
-            <span id="about-version">v0.8.0</span>
+            <span id="about-version">v0.9.0</span>
           </div>
           <div class="about-row">
             <strong>Date de version</strong>
@@ -694,6 +698,47 @@
           </div>
         </div>
         <section id="tense-guide-panel" class="tense-guide hidden" aria-label="Guide de l’usage des temps en français"></section>
+      </div>
+    </section>
+  </div>
+
+  <!-- Pop-up « Figures de style » (14 figures, 4 familles, méthode en 3 étapes, vigilance lourdeur & sources) -->
+  <div id="figures-backdrop" class="modal-backdrop centered hidden" aria-hidden="true">
+    <section class="figures-modal" role="dialog" aria-modal="true" aria-labelledby="figures-modal-title">
+      <div class="drawer-header">
+        <div class="lex-modal-head">
+          <h2 id="figures-modal-title">Figures de style</h2>
+          <span class="meta-pill">14 procédés · 4 familles · hors-ligne</span>
+        </div>
+        <button id="btn-close-figures" class="icon-btn" type="button" aria-label="Fermer le guide des figures de style">✕</button>
+      </div>
+
+      <div id="figures-filter-bar" class="fig-filter-bar" role="tablist" aria-label="Filtrer par famille">
+        <button class="fig-filter-btn active" type="button" data-fig-family="all">Toutes (14)</button>
+        <button class="fig-filter-btn" type="button" data-fig-family="analogie">Analogie</button>
+        <button class="fig-filter-btn" type="button" data-fig-family="amplification">Amplification &amp; insistance</button>
+        <button class="fig-filter-btn" type="button" data-fig-family="opposition">Opposition &amp; atténuation</button>
+        <button class="fig-filter-btn" type="button" data-fig-family="substitution">Substitution &amp; sonorité</button>
+      </div>
+
+      <div id="figures-body" class="fig-body">
+        <div id="figures-context-card" class="fig-context-card hidden" aria-live="polite"></div>
+
+        <section class="fig-method-card" aria-label="Méthode d’analyse rapide">
+          <div class="fig-method-title">Méthode d’analyse rapide (3 étapes)</div>
+          <ol class="fig-method-steps">
+            <li><strong>Repérer le procédé</strong> : sens, ordre des mots ou sons.</li>
+            <li><strong>Nommer la figure</strong> avec précision.</li>
+            <li><strong>Interpréter l’effet visé</strong> : poésie, ironie, drame, conviction, nuance.</li>
+          </ol>
+        </section>
+
+        <div id="figures-grid" class="fig-grid"></div>
+
+        <section class="fig-sources-card" aria-label="Sites externes pour approfondir">
+          <div class="fig-sources-title">Pour approfondir (ressources externes)</div>
+          <div id="figures-sources-list" class="fig-sources-list"></div>
+        </section>
       </div>
     </section>
   </div>

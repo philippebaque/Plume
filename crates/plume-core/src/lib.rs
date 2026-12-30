@@ -88,6 +88,7 @@ pub fn process_local_typography(text: &str, requested_markup: MarkupFormat) -> P
         result_text,
         changes,
         reformulations: Vec::new(),
+        style_figures: Vec::new(),
         diff,
         warnings,
         provider: "local:typographie".to_string(),
@@ -669,5 +670,38 @@ mod tests {
         assert!(style_out.contains("erreure (suggestion : erreur)"));
         assert!(style_out.contains("coriger (suggestion : corriger)"));
         assert_eq!(style_changes.len(), 2);
+    }
+
+    #[test]
+    fn style_figures_prompt_schema_and_serde_compat() {
+        let prompt = build_system_instruction(TaskMode::StyleCheck, MarkupFormat::Plain, false, &[]);
+        assert!(prompt.contains(STYLE_CHECK_PROMPT));
+        assert!(prompt.contains("Analogie"));
+        assert!(prompt.contains("Amplification et insistance"));
+        assert!(prompt.contains("Opposition et atténuation"));
+        assert!(prompt.contains("Substitution et sonorité"));
+        assert!(prompt.contains("méthode d'analyse rapide"));
+
+        let schema = build_response_schema(TaskMode::StyleCheck);
+        assert!(schema["properties"]["style_figures"].is_object());
+        let enum_vals = schema["properties"]["style_figures"]["items"]["properties"]["id"]["enum"]
+            .as_array()
+            .unwrap();
+        assert_eq!(enum_vals.len(), 14);
+
+        // Rétrocompatibilité serde quand style_figures est absent d'une ancienne réponse.
+        let legacy_json = serde_json::json!({
+            "mode": "style_check",
+            "detected_markup": "plain",
+            "original_text": "Bonjour",
+            "result_text": "Bonjour",
+            "changes": [],
+            "reformulations": [],
+            "diff": [],
+            "warnings": [],
+            "provider": "gemini:gemini-3.5-flash-lite"
+        });
+        let resp: ProcessResponse = serde_json::from_value(legacy_json).unwrap();
+        assert!(resp.style_figures.is_empty());
     }
 }

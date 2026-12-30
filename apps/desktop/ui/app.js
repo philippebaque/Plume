@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.8.0",
+    version: "0.9.0",
     release_date: "2026-12-30",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -195,6 +195,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     inputStats: document.getElementById("input-stats"),
     resultStats: document.getElementById("result-stats"),
     outputEmpty: document.getElementById("output-empty"),
+    styleFiguresBar: document.getElementById("style-figures-bar"),
     outputText: document.getElementById("output-text"),
     diffView: document.getElementById("diff-view"),
     changesList: document.getElementById("changes-list"),
@@ -808,14 +809,39 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       })
       .join("");
 
-    // Changes
+    // Detected figures of style (Style & lourdeurs)
+    const styleFigures = Array.isArray(resp.style_figures) ? resp.style_figures : [];
+    if (el.styleFiguresBar) {
+      if (resp.mode === "style_check" && styleFigures.length > 0) {
+        el.styleFiguresBar.innerHTML =
+          `<span class="style-figures-label">Figures de style détectées (${styleFigures.length}) :</span>` +
+          styleFigures
+            .map(
+              (fig, idx) =>
+                `<button type="button" class="fig-detected-pill" data-open-figure="${idx}" title="Cliquer pour ouvrir la fiche « ${escapeHtml(fig.name)} »">${escapeHtml(fig.name)}</button>`
+            )
+            .join("");
+        el.styleFiguresBar.classList.remove("hidden");
+        el.styleFiguresBar.querySelectorAll("[data-open-figure]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const item = styleFigures[Number(btn.dataset.openFigure)];
+            if (item) openFigures(item.id, item);
+          });
+        });
+      } else {
+        el.styleFiguresBar.classList.add("hidden");
+        el.styleFiguresBar.innerHTML = "";
+      }
+    }
+
+    // Changes & detected figures
     const changes = resp.changes || [];
-    el.changesCount.textContent = String(changes.length);
-    if (changes.length === 0) {
+    el.changesCount.textContent = String(changes.length + styleFigures.length);
+    if (changes.length === 0 && styleFigures.length === 0) {
       el.changesList.innerHTML =
         '<div class="empty-state"><p class="empty-title">Aucune anomalie détectée</p><p class="empty-desc">Le texte semble propre pour ce mode.</p></div>';
     } else {
-      el.changesList.innerHTML = changes
+      const changeCards = changes
         .map((c) => {
           const label = CATEGORY_LABELS[c.category] || c.category;
           const badgeClass =
@@ -839,6 +865,39 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
           `;
         })
         .join("");
+
+      const figureCards = styleFigures
+        .map(
+          (fig, idx) => `
+            <article class="item-card fig-section-card" data-open-figure-card="${idx}" role="button" tabindex="0" title="Cliquer pour ouvrir la fiche complète">
+              <div class="item-head">
+                <span class="fig-family-badge ${escapeHtml(figureFamilyCssClass(fig.family || fig.id))}">${escapeHtml(fig.family || "Figure de style")}</span>
+                <span class="stats-text">Voir la fiche →</span>
+              </div>
+              <div class="item-diff">
+                <strong>${escapeHtml(fig.name)}</strong>
+                <span class="item-reason">— « ${escapeHtml(fig.excerpt)} »</span>
+              </div>
+              <p class="item-reason"><strong>Effet visé :</strong> ${escapeHtml(fig.effect || "")}</p>
+            </article>
+          `
+        )
+        .join("");
+
+      el.changesList.innerHTML = figureCards + changeCards;
+      el.changesList.querySelectorAll("[data-open-figure-card]").forEach((card) => {
+        const trigger = () => {
+          const item = styleFigures[Number(card.dataset.openFigureCard)];
+          if (item) openFigures(item.id, item);
+        };
+        card.addEventListener("click", trigger);
+        card.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            trigger();
+          }
+        });
+      });
     }
 
     // Reformulations
@@ -1734,6 +1793,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
 
   async function openSettings(focusFieldId) {
     closeHelp();
+    closeFigures();
     closeForgotten();
     hideUnsavedAlert();
     el.settingsSavedMsg.classList.add("hidden");
@@ -1763,13 +1823,15 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   function openHelp() {
     if (isSettingsOpen() && settingsDirty) {
       requestCloseSettings(() => {
-        closeForgotten();
+        closeFigures();
+    closeForgotten();
         el.helpBackdrop.classList.remove("hidden");
         el.helpBackdrop.setAttribute("aria-hidden", "false");
       });
       return;
     }
     forceCloseSettings();
+    closeFigures();
     closeForgotten();
     el.helpBackdrop.classList.remove("hidden");
     el.helpBackdrop.setAttribute("aria-hidden", "false");
@@ -1831,6 +1893,10 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     clearBanners();
     el.outputEmpty.classList.remove("hidden");
     el.outputText.classList.add("hidden");
+    if (el.styleFiguresBar) {
+      el.styleFiguresBar.classList.add("hidden");
+      el.styleFiguresBar.innerHTML = "";
+    }
     el.diffView.innerHTML = "";
     el.changesList.innerHTML = "";
     el.reformsList.innerHTML = "";
@@ -2052,6 +2118,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       }
       closeHelp();
       closeLexicon();
+      closeFigures();
       closeForgotten();
       return;
     }
@@ -2392,6 +2459,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     }
     forceCloseSettings();
     closeHelp();
+    closeFigures();
     closeForgotten();
     currentLexKind = kind;
     lexEl.backdrop.classList.remove("hidden");
@@ -3426,6 +3494,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     forceCloseSettings();
     closeHelp();
     closeLexicon();
+    closeFigures();
     fwEl.backdrop.classList.remove("hidden");
     fwEl.backdrop.setAttribute("aria-hidden", "false");
     if (fwEl.railBtn) fwEl.railBtn.classList.add("active");
@@ -3452,6 +3521,402 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   if (fwEl.backdrop) {
     fwEl.backdrop.addEventListener("click", (e) => {
       if (e.target === fwEl.backdrop) closeForgotten();
+    });
+  }
+
+  // =========================================================================
+  // Guide hors-ligne « Figures de style » (14 figures, 4 familles, sources)
+  // =========================================================================
+  const STYLE_FIGURES_CATALOG = [
+    {
+      id: "comparaison",
+      name: "Comparaison",
+      familyKey: "analogie",
+      familyLabel: "Analogie",
+      definition: "Rapprochement explicite entre deux éléments grâce à un outil de comparaison (« comme », « tel », « semblable à », « pareil à »).",
+      interest: "Rend une idée abstraite immédiatement visuelle, claire et pédagogique sans perdre le lecteur.",
+      examples: [
+        "Il avance prudemment comme un funambule sur un fil.",
+        "Sa voix était douce comme du velours.",
+      ],
+      risk: "modéré",
+      heaviness: "Enchaîner plusieurs comparaisons (« comme…, tel… ») ou utiliser des clichés éculés (« fort comme un bœuf ») alourdit le texte et dilue sa force.",
+    },
+    {
+      id: "metaphore",
+      name: "Métaphore",
+      familyKey: "analogie",
+      familyLabel: "Analogie",
+      definition: "Rapprochement direct et implicite entre deux réalités, sans outil de comparaison.",
+      interest: "Frappe davantage l’imagination que la comparaison ; crée une image dense, poétique ou mémorable.",
+      examples: [
+        "Ce projet est un chantier titanesque.",
+        "Les nuages sont des voiles d’encre au-dessus de la ville.",
+      ],
+      risk: "modéré",
+      heaviness: "Attention aux métaphores filées trop longues ou incohérentes (« mêler deux images ») : dans un texte professionnel, une image simple suffit.",
+    },
+    {
+      id: "personnification",
+      name: "Personnification",
+      familyKey: "analogie",
+      familyLabel: "Analogie",
+      definition: "Attribution de traits, d’actions ou d’émotions humaines à un objet, une idée ou un animal.",
+      interest: "Donne vie à un récit ou à une explication technique en créant de la proximité et de l’émotion.",
+      examples: [
+        "Le vent hurle derrière les volets.",
+        "Le serveur refuse obstinément de répondre ce matin.",
+      ],
+      risk: "faible",
+      heaviness: "Dans un écrit factuel ou juridique, trop de personnifications peuvent paraître enfantines ou flouter la responsabilité réelle.",
+    },
+    {
+      id: "hyperbole",
+      name: "Hyperbole",
+      familyKey: "amplification",
+      familyLabel: "Amplification et insistance",
+      definition: "Exagération marquée d’une idée, d’une quantité ou d’un sentiment au-delà du réel.",
+      interest: "Souligne fortement l’émotion, l’urgence, l’admiration ou l’ironie pour capter l’attention.",
+      examples: [
+        "Je vous l’ai déjà répété mille fois.",
+        "Ce rapport pèse une tonne.",
+      ],
+      risk: "élevé",
+      heaviness: "À manier avec parcimonie : abusée à l’écrit (« incroyable », « catastrophique », « énorme »), elle crée de l’emphase creuse et fait perdre en crédibilité.",
+    },
+    {
+      id: "gradation",
+      name: "Gradation",
+      familyKey: "amplification",
+      familyLabel: "Amplification et insistance",
+      definition: "Succession de termes ordonnés selon une intensité croissante (climax) ou décroissante.",
+      interest: "Crée un rythme dramatique ou persuasif qui conduit le lecteur jusqu’au point culminant.",
+      examples: [
+        "Va, cours, vole et nous venge.",
+        "Il a hésité, puis douté, puis fini par renoncer.",
+      ],
+      risk: "modéré",
+      heaviness: "Au-delà de trois termes, l’énumération risque de devenir lourde et théâtrale ; préférez un rythme ternaire net.",
+    },
+    {
+      id: "anaphore",
+      name: "Anaphore",
+      familyKey: "amplification",
+      familyLabel: "Amplification et insistance",
+      definition: "Répétition d’un même mot ou groupe de mots en début de phrase, de proposition ou de vers.",
+      interest: "Martèle une conviction, structure un discours et installe une cadence immédiatement reconnaissable.",
+      examples: [
+        "Partir pour comprendre. Partir pour changer. Partir pour grandir.",
+        "Il faut vérifier les faits, il faut citer les sources, il faut rester clair.",
+      ],
+      risk: "élevé",
+      heaviness: "En dehors d’un discours oratoire ou poétique, elle passe vite pour une simple répétition involontaire qui alourdit la lecture.",
+    },
+    {
+      id: "antithese",
+      name: "Antithèse",
+      familyKey: "opposition",
+      familyLabel: "Opposition et atténuation",
+      definition: "Contraste net entre deux idées, deux mots ou deux structures symétriques dans la même phrase.",
+      interest: "Clarifie un dilemme, renforce un argument et produit des formules percutantes faciles à retenir.",
+      examples: [
+        "Il promet la simplicité mais livre la complexité.",
+        "Les paroles passent, les écrits restent.",
+      ],
+      risk: "faible",
+      heaviness: "Enchaîner trop de phrases binaires (« pas X, mais Y ») rend le ton mécanique et artificiellement solennel.",
+    },
+    {
+      id: "oxymore",
+      name: "Oxymore",
+      familyKey: "opposition",
+      familyLabel: "Opposition et atténuation",
+      definition: "Alliance directe, côte à côte, de deux mots de sens contraire au sein d’un même groupe.",
+      interest: "Condense un paradoxe en une seule expression frappante qui invite à réfléchir.",
+      examples: [
+        "Une obscure clarté.",
+        "Un silence assourdissant.",
+      ],
+      risk: "modéré",
+      heaviness: "Plusieurs formules sont devenues des clichés (« urgence calme », « silence assourdissant ») ; réservez-la à une vraie nuance.",
+    },
+    {
+      id: "euphemisme",
+      name: "Euphémisme",
+      familyKey: "opposition",
+      familyLabel: "Opposition et atténuation",
+      definition: "Formulation adoucie pour évoquer une réalité dure, gênante ou choquante.",
+      interest: "Apporte du tact, de la diplomatie ou de la pudeur dans un message délicat.",
+      examples: [
+        "Il nous a quittés hier soir (pour « il est mort »).",
+        "Un ajustement d’effectifs (pour « des licenciements »).",
+      ],
+      risk: "modéré",
+      heaviness: "En excès, il vire à la langue de bois : il rallonge la phrase et brouille la transparence du propos.",
+    },
+    {
+      id: "litote",
+      name: "Litote",
+      familyKey: "opposition",
+      familyLabel: "Opposition et atténuation",
+      definition: "Dire moins pour suggérer davantage, souvent par une tournure négative.",
+      interest: "Donne de la retenue élégante, de l’humour pince-sans-rire ou une force d’insistance subtile.",
+      examples: [
+        "Ce n’est pas faux (pour « c’est tout à fait vrai »).",
+        "Va, je ne te hais point (pour « je t’aime »).",
+      ],
+      risk: "faible",
+      heaviness: "Trop de doubles négations (« il n’est pas impossible que… ») ralentissent la compréhension et rendent la phrase hésitante.",
+    },
+    {
+      id: "periphrase",
+      name: "Périphrase",
+      familyKey: "substitution",
+      familyLabel: "Substitution et sonorité",
+      definition: "Expression développée remplaçant un mot unique pour décrire l’objet ou l’être autrement.",
+      interest: "Évite une répétition immédiate ou met en lumière une qualité précise du référent.",
+      examples: [
+        "La Ville Lumière (pour Paris).",
+        "Le roi des animaux (pour le lion).",
+      ],
+      risk: "élevé",
+      heaviness: "C’est l’une des premières sources de lourdeur : multiplier les périphrases alourdit inutilement le texte là où un mot juste suffit.",
+    },
+    {
+      id: "metonymie",
+      name: "Métonymie",
+      familyKey: "substitution",
+      familyLabel: "Substitution et sonorité",
+      definition: "Remplacement d’un mot par un autre uni par un lien logique (contenant/contenu, lieu/institution, outil/métier).",
+      interest: "Resserre l’expression et apporte un ton naturel, vif ou journalistique.",
+      examples: [
+        "Boire un verre (le contenant pour le contenu).",
+        "L’Élysée a publié un communiqué (le lieu pour la présidence).",
+      ],
+      risk: "faible",
+      heaviness: "Très fluide lorsqu’elle est usuelle ; elle ne devient lourde ou obscure que si le lien logique reste ambigu pour le lecteur.",
+    },
+    {
+      id: "alliteration",
+      name: "Allitération",
+      familyKey: "substitution",
+      familyLabel: "Substitution et sonorité",
+      definition: "Répétition rapprochée d’un même son consonantique dans une phrase ou un vers.",
+      interest: "Crée une harmonie imitative ou un effet rythmique qui renforce le sens (sifflement, dureté, rapidité).",
+      examples: [
+        "Pour qui sont ces serpents qui sifflent sur vos têtes ?",
+        "Le bruit brusque des branches brisées.",
+      ],
+      risk: "modéré",
+      heaviness: "Involontaire en prose (« ces solutions suscitent souvent… »), elle produit une cacophonie agaçante à l’oreille et freine la lecture à voix haute.",
+    },
+    {
+      id: "assonance",
+      name: "Assonance",
+      familyKey: "substitution",
+      familyLabel: "Substitution et sonorité",
+      definition: "Répétition rapprochée d’un même son vocalique (voyelle) dans une phrase ou un vers.",
+      interest: "Installe une musicalité douce, mélancolique, ample ou entêtante.",
+      examples: [
+        "Les sanglots longs des violons de l’automne.",
+        "Tout m’afflige et me nuit et conspire à me nuire.",
+      ],
+      risk: "modéré",
+      heaviness: "Comme l’allitération, trop de voyelles identiques non voulues (« il faudra avoir à… ») créent un écho disgracieux et alourdissent la phrase.",
+    },
+  ];
+
+  const STYLE_FIGURES_SOURCES = [
+    {
+      label: "Alloprof — Les figures de style",
+      url: "https://www.alloprof.qc.ca/fr/eleves/bv/francais/les-figures-de-style-secondaire-4-5-f1349",
+    },
+    {
+      label: "Projet Voltaire — Les figures de style",
+      url: "https://www.projet-voltaire.fr/ressources/les-figures-de-style/",
+    },
+    {
+      label: "Scribbr — Figures de style en français",
+      url: "https://www.scribbr.fr/elements-linguistiques/les-figures-de-style-en-francais/",
+    },
+    {
+      label: "Wikipédia — Figure de style",
+      url: "https://fr.wikipedia.org/wiki/Figure_de_style",
+    },
+    {
+      label: "Cours Legendre — Liste complète",
+      url: "https://cours-legendre.fr/liste-des-figures-de-style/",
+    },
+    {
+      label: "Français Facile — Exercices & synthèse",
+      url: "https://www.francaisfacile.com/cgi2/myexam/voir2.php?id=42796",
+    },
+    {
+      label: "Superprof — Comparaison, métaphore, allégorie",
+      url: "https://www.superprof.fr/ressources/francais/francais-3eme/comparaison-metaphore-allegorie.html",
+    },
+  ];
+
+  const figEl = {
+    railBtn: document.getElementById("rail-figures"),
+    backdrop: document.getElementById("figures-backdrop"),
+    closeBtn: document.getElementById("btn-close-figures"),
+    filterBar: document.getElementById("figures-filter-bar"),
+    body: document.getElementById("figures-body"),
+    contextCard: document.getElementById("figures-context-card"),
+    grid: document.getElementById("figures-grid"),
+    sourcesList: document.getElementById("figures-sources-list"),
+  };
+
+  let activeFigureFamily = "all";
+
+  function normalizeFigureId(raw) {
+    return String(raw || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z]/g, "");
+  }
+
+  function figureFamilyCssClass(familyOrId) {
+    const k = normalizeFigureId(familyOrId);
+    if (k.includes("analog") || ["comparaison", "metaphore", "personnification"].includes(k)) {
+      return "is-analogie";
+    }
+    if (k.includes("amplif") || k.includes("insist") || ["hyperbole", "gradation", "anaphore"].includes(k)) {
+      return "is-amplification";
+    }
+    if (k.includes("oppos") || k.includes("attenu") || ["antithese", "oxymore", "euphemisme", "litote"].includes(k)) {
+      return "is-opposition";
+    }
+    return "is-substitution";
+  }
+
+  function renderFiguresSources() {
+    if (!figEl.sourcesList) return;
+    figEl.sourcesList.innerHTML = STYLE_FIGURES_SOURCES.map(
+      (s) =>
+        `<a class="fig-source-link" href="${escapeHtml(s.url)}" data-external-url="${escapeHtml(s.url)}" target="_blank" rel="noopener">${escapeHtml(s.label)} ↗</a>`
+    ).join("");
+    figEl.sourcesList.querySelectorAll("[data-external-url]").forEach((a) => {
+      a.addEventListener("click", (e) => {
+        if (isTauri) {
+          e.preventDefault();
+          openExternalUrl(a.dataset.externalUrl);
+        }
+      });
+    });
+  }
+
+  function renderFiguresGrid(familyKey = "all", highlightId = "") {
+    if (!figEl.grid) return;
+    activeFigureFamily = familyKey;
+    if (figEl.filterBar) {
+      figEl.filterBar.querySelectorAll("[data-fig-family]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.figFamily === familyKey);
+      });
+    }
+    const items =
+      familyKey === "all"
+        ? STYLE_FIGURES_CATALOG
+        : STYLE_FIGURES_CATALOG.filter((f) => f.familyKey === familyKey);
+    const normHighlight = normalizeFigureId(highlightId);
+
+    figEl.grid.innerHTML = items
+      .map((f) => {
+        const isHl = normHighlight && f.id === normHighlight;
+        return `
+          <article class="fig-card ${isHl ? "is-highlighted" : ""}" data-fig-card-id="${escapeHtml(f.id)}">
+            <div class="fig-card-head">
+              <h3 class="fig-card-name">${escapeHtml(f.name)}</h3>
+              <span class="fig-family-badge is-${escapeHtml(f.familyKey)}">${escapeHtml(f.familyLabel)}</span>
+            </div>
+            <p class="fig-def">${escapeHtml(f.definition)}</p>
+            <div class="fig-row"><strong>Intérêt &amp; effet :</strong> ${escapeHtml(f.interest)}</div>
+            <ul class="fig-examples">
+              ${f.examples.map((ex) => `<li>« ${escapeHtml(ex)} »</li>`).join("")}
+            </ul>
+            <div class="fig-heaviness">
+              <span class="fig-risk-tag">Lourdeur (${escapeHtml(f.risk)})</span>
+              ${escapeHtml(f.heaviness)}
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+
+    if (normHighlight) {
+      const target = figEl.grid.querySelector(`[data-fig-card-id="${normHighlight}"]`);
+      if (target) {
+        setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+      }
+    }
+  }
+
+  function renderDetectedFigureContext(detectedItem) {
+    if (!figEl.contextCard) return;
+    if (!detectedItem) {
+      figEl.contextCard.classList.add("hidden");
+      figEl.contextCard.innerHTML = "";
+      return;
+    }
+    const normId = normalizeFigureId(detectedItem.id || detectedItem.name);
+    const ref = STYLE_FIGURES_CATALOG.find((f) => f.id === normId);
+    figEl.contextCard.innerHTML = `
+      <div class="fig-context-head">
+        <span class="fig-context-title">Détectée dans votre texte : ${escapeHtml(detectedItem.name || (ref ? ref.name : "Figure"))}</span>
+        <span class="fig-family-badge ${escapeHtml(figureFamilyCssClass(detectedItem.family || normId))}">${escapeHtml(detectedItem.family || (ref ? ref.familyLabel : ""))}</span>
+      </div>
+      ${detectedItem.excerpt ? `<div class="fig-context-excerpt">« ${escapeHtml(detectedItem.excerpt)} »</div>` : ""}
+      <div class="fig-context-steps">
+        <div class="fig-context-step"><strong>1. Procédé repéré :</strong><br />${escapeHtml(detectedItem.procedure || (ref ? ref.definition : "—"))}</div>
+        <div class="fig-context-step"><strong>2. Figure nommée :</strong><br />${escapeHtml(detectedItem.name || (ref ? ref.name : "—"))}</div>
+        <div class="fig-context-step"><strong>3. Effet visé :</strong><br />${escapeHtml(detectedItem.effect || (ref ? ref.interest : "—"))}</div>
+      </div>
+      ${detectedItem.heaviness_note ? `<div class="fig-row"><strong>Note de lourdeur :</strong> ${escapeHtml(detectedItem.heaviness_note)}</div>` : ""}
+    `;
+    figEl.contextCard.classList.remove("hidden");
+    if (figEl.body) figEl.body.scrollTop = 0;
+  }
+
+  function openFigures(focusId = "", detectedItem = null) {
+    if (!figEl.backdrop) return;
+    if (isSettingsOpen() && settingsDirty) {
+      requestCloseSettings(() => openFigures(focusId, detectedItem));
+      return;
+    }
+    forceCloseSettings();
+    closeHelp();
+    closeLexicon();
+    closeForgotten();
+    renderFiguresSources();
+    const normFocus = normalizeFigureId(focusId || (detectedItem && (detectedItem.id || detectedItem.name)));
+    renderDetectedFigureContext(detectedItem);
+    renderFiguresGrid("all", normFocus);
+    figEl.backdrop.classList.remove("hidden");
+    figEl.backdrop.setAttribute("aria-hidden", "false");
+    if (figEl.railBtn) figEl.railBtn.classList.add("active");
+  }
+
+  function closeFigures() {
+    if (!figEl.backdrop) return;
+    figEl.backdrop.classList.add("hidden");
+    figEl.backdrop.setAttribute("aria-hidden", "true");
+    if (figEl.railBtn) figEl.railBtn.classList.remove("active");
+  }
+
+  if (figEl.railBtn) figEl.railBtn.addEventListener("click", () => openFigures());
+  if (figEl.closeBtn) figEl.closeBtn.addEventListener("click", closeFigures);
+  if (figEl.backdrop) {
+    figEl.backdrop.addEventListener("click", (e) => {
+      if (e.target === figEl.backdrop) closeFigures();
+    });
+  }
+  if (figEl.filterBar) {
+    figEl.filterBar.querySelectorAll("[data-fig-family]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        renderFiguresGrid(btn.dataset.figFamily || "all", "");
+      });
     });
   }
 

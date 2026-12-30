@@ -78,7 +78,11 @@ export function buildSystemInstruction(mode, effectiveMarkup, preserveMarkup, to
     parts.push(
       "IMPORTANT : ne réécris pas les phrases de l'auteur. Dans `result_text`, conserve le texte original " +
       "et insère uniquement une suggestion brève entre parenthèses après chaque passage concerné. " +
-      "Dans `changes`, liste chaque signalement (repetition, phrase_longue, voix_passive, lourdeur)."
+      "Dans `changes`, liste chaque signalement (repetition, phrase_longue, voix_passive, lourdeur). " +
+      "Analyse aussi les figures de style présentes dans `style_figures` (Analogie : comparaison, métaphore, personnification ; " +
+      "Amplification et insistance : hyperbole, gradation, anaphore ; Opposition et atténuation : antithèse, oxymore, euphémisme, litote ; " +
+      "Substitution et sonorité : périphrase, métonymie, allitération, assonance) avec `id`, `name`, `family`, `excerpt`, " +
+      "`procedure` (procédé repéré), `effect` (effet visé) et `heaviness_note` (risque de lourdeur éventuel). Renvoie `[]` si aucune figure claire."
     );
   } else {
     const selected = tones.length ? tones : ["clear"];
@@ -163,6 +167,51 @@ export function buildResponseSchema(mode) {
         },
       },
       required: ["result_text", "reformulations"],
+    };
+  }
+
+  if (mode === "style_check") {
+    return {
+      type: "OBJECT",
+      properties: {
+        result_text: { type: "STRING" },
+        changes: { type: "ARRAY", items: changeItem },
+        style_figures: {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              id: {
+                type: "STRING",
+                enum: [
+                  "comparaison",
+                  "metaphore",
+                  "personnification",
+                  "hyperbole",
+                  "gradation",
+                  "anaphore",
+                  "antithese",
+                  "oxymore",
+                  "euphemisme",
+                  "litote",
+                  "periphrase",
+                  "metonymie",
+                  "alliteration",
+                  "assonance",
+                ],
+              },
+              name: { type: "STRING" },
+              family: { type: "STRING" },
+              excerpt: { type: "STRING" },
+              procedure: { type: "STRING" },
+              effect: { type: "STRING" },
+              heaviness_note: { type: "STRING" },
+            },
+            required: ["id", "name", "family", "excerpt", "procedure", "effect", "heaviness_note"],
+          },
+        },
+      },
+      required: ["result_text", "changes", "style_figures"],
     };
   }
 

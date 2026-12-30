@@ -61,6 +61,22 @@ avec sa catégorie exacte (repetition, phrase_longue, voix_passive, lourdeur), l
 l'alternative proposée dans `corrected`, et une explication courte dans `reason`."
                     .to_string(),
             );
+            parts.push(
+                "Analyse aussi les figures de style présentes dans le texte en renseignant `style_figures` \
+selon les 4 familles suivantes : \
+1) Analogie : comparaison, métaphore, personnification ; \
+2) Amplification et insistance : hyperbole, gradation, anaphore ; \
+3) Opposition et atténuation : antithèse, oxymore, euphémisme, litote ; \
+4) Substitution et sonorité : périphrase, métonymie, allitération, assonance. \
+Applique la méthode d'analyse rapide à chaque figure détectée : `procedure` (repérer le procédé : \
+sens, ordre des mots ou sons), `name` (nom précis de la figure), `id` (identifiant minuscule sans accent \
+parmi : comparaison, metaphore, personnification, hyperbole, gradation, anaphore, antithese, oxymore, \
+euphemisme, litote, periphrase, metonymie, alliteration, assonance), `family` (nom exact de la famille), \
+`excerpt` (extrait exact du texte), `effect` (effet visé : poésie, ironie, drame, conviction, nuance…), \
+et `heaviness_note` (précise brièvement si la figure fonctionne bien ou risque d'alourdir le texte par excès). \
+N'invente aucune figure absente du texte : si aucune n'est clairement présente, renvoie `style_figures: []`."
+                    .to_string(),
+            );
         }
         TaskMode::Reformulate => {
             let selected_tones = if tones.is_empty() {
@@ -174,6 +190,38 @@ pub fn build_response_schema(mode: TaskMode) -> Value {
         "required": ["tone", "label", "text", "summary"]
     });
 
+    let style_figure_item = json!({
+        "type": "OBJECT",
+        "properties": {
+            "id": {
+                "type": "STRING",
+                "enum": [
+                    "comparaison",
+                    "metaphore",
+                    "personnification",
+                    "hyperbole",
+                    "gradation",
+                    "anaphore",
+                    "antithese",
+                    "oxymore",
+                    "euphemisme",
+                    "litote",
+                    "periphrase",
+                    "metonymie",
+                    "alliteration",
+                    "assonance"
+                ]
+            },
+            "name": { "type": "STRING" },
+            "family": { "type": "STRING" },
+            "excerpt": { "type": "STRING" },
+            "procedure": { "type": "STRING" },
+            "effect": { "type": "STRING" },
+            "heaviness_note": { "type": "STRING" }
+        },
+        "required": ["id", "name", "family", "excerpt", "procedure", "effect", "heaviness_note"]
+    });
+
     match mode {
         TaskMode::Reformulate => json!({
             "type": "OBJECT",
@@ -184,7 +232,16 @@ pub fn build_response_schema(mode: TaskMode) -> Value {
             },
             "required": ["result_text", "reformulations"]
         }),
-        TaskMode::Strict | TaskMode::StyleCheck => json!({
+        TaskMode::StyleCheck => json!({
+            "type": "OBJECT",
+            "properties": {
+                "result_text": { "type": "STRING" },
+                "changes": { "type": "ARRAY", "items": change_item },
+                "style_figures": { "type": "ARRAY", "items": style_figure_item }
+            },
+            "required": ["result_text", "changes", "style_figures"]
+        }),
+        TaskMode::Strict => json!({
             "type": "OBJECT",
             "properties": {
                 "result_text": { "type": "STRING" },

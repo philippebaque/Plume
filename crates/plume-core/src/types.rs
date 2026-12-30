@@ -211,6 +211,30 @@ pub struct ProviderAttempt {
     pub detail: String,
 }
 
+/// Figure de style détectée en mode `StyleCheck` (avec méthode d'analyse rapide en 3 étapes).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StyleFigureItem {
+    /// Identifiant normalisé (ex. "metaphore", "comparaison", "oxymore").
+    #[serde(default)]
+    pub id: String,
+    /// Nom précis de la figure de style (ex. "Métaphore").
+    pub name: String,
+    /// Famille ("Analogie", "Amplification et insistance", "Opposition et atténuation", "Substitution et sonorité").
+    #[serde(default)]
+    pub family: String,
+    /// Extrait exact du texte concerné.
+    pub excerpt: String,
+    /// Étape 1 : procédé repéré (sens, ordre des mots ou sons).
+    #[serde(default)]
+    pub procedure: String,
+    /// Étape 3 : effet visé (poésie, ironie, drame, conviction, nuance…).
+    #[serde(default)]
+    pub effect: String,
+    /// Recommandation brève sur une éventuelle lourdeur ou surcharge.
+    #[serde(default)]
+    pub heaviness_note: String,
+}
+
 /// Résultat structuré retourné par Plume.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProcessResponse {
@@ -223,6 +247,9 @@ pub struct ProcessResponse {
     pub changes: Vec<CorrectionItem>,
     /// Propositions de reformulation (en mode `Reformulate`).
     pub reformulations: Vec<ReformulationItem>,
+    /// Figures de style détectées (en mode `StyleCheck`).
+    #[serde(default)]
+    pub style_figures: Vec<StyleFigureItem>,
     /// Diff mot-à-mot entre `original_text` et `result_text`.
     pub diff: Vec<DiffSegment>,
     /// Avertissements non bloquants (ex. balise potentiellement modifiée).

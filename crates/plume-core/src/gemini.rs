@@ -9,7 +9,7 @@ use crate::markup::{resolve_markup, verify_markup_integrity};
 use crate::prompts::{build_response_schema, build_system_instruction};
 use crate::types::{
     CorrectionItem, ProcessRequest, ProcessResponse, ProviderAttempt, ProviderId, ProviderOrder,
-    ReformulationItem, ThinkingLevel,
+    ReformulationItem, StyleFigureItem, ThinkingLevel,
 };
 use crate::PlumeError;
 
@@ -82,6 +82,8 @@ struct ModelPayload {
     changes: Vec<CorrectionItem>,
     #[serde(default)]
     reformulations: Vec<ReformulationItem>,
+    #[serde(default)]
+    style_figures: Vec<StyleFigureItem>,
 }
 
 /// Ordre dédié à « Mot oublié » : Gemini d'abord (culture littéraire & offre gratuite),
@@ -241,11 +243,11 @@ impl GeminiClient {
             )
             .await?;
 
-        let (result_text, changes, reformulations) = match chain_out {
+        let (result_text, changes, reformulations, style_figures) = match chain_out {
             ChainOutput::LanguageTool {
                 result_text,
                 changes,
-            } => (result_text, changes, Vec::new()),
+            } => (result_text, changes, Vec::new(), Vec::new()),
             ChainOutput::JsonText(model_text) => {
                 let mut payload = parse_model_payload(&model_text)?;
                 if effective_markup != crate::types::MarkupFormat::Html {
@@ -261,13 +263,21 @@ impl GeminiClient {
                         rf.text = crate::lexicon::decode_html_entities(&rf.text);
                         rf.summary = crate::lexicon::decode_html_entities(&rf.summary);
                     }
+                    for sf in &mut payload.style_figures {
+                        sf.name = crate::lexicon::decode_html_entities(&sf.name);
+                        sf.family = crate::lexicon::decode_html_entities(&sf.family);
+                        sf.excerpt = crate::lexicon::decode_html_entities(&sf.excerpt);
+                        sf.procedure = crate::lexicon::decode_html_entities(&sf.procedure);
+                        sf.effect = crate::lexicon::decode_html_entities(&sf.effect);
+                        sf.heaviness_note = crate::lexicon::decode_html_entities(&sf.heaviness_note);
+                    }
                 }
                 let result_text = if payload.result_text.is_empty() {
                     req.text.clone()
                 } else {
                     payload.result_text
                 };
-                (result_text, payload.changes, payload.reformulations)
+                (result_text, payload.changes, payload.reformulations, payload.style_figures)
             }
         };
 
@@ -289,6 +299,7 @@ impl GeminiClient {
             result_text,
             changes,
             reformulations,
+            style_figures,
             diff,
             warnings,
             provider: provider_label,
