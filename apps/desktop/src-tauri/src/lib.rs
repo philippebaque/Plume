@@ -41,6 +41,8 @@ struct ConfigSummary {
     groq_model: String,
     languagetool_enabled: bool,
     languagetool_url: String,
+    grammalecte_enabled: bool,
+    grammalecte_url: String,
     shortcut: String,
     shortcut_style: String,
     shortcut_reformulate: String,
@@ -83,6 +85,8 @@ fn to_summary(cfg: &PlumeConfig, autostart_enabled: bool) -> ConfigSummary {
         groq_model: cfg.groq_model.clone(),
         languagetool_enabled: cfg.languagetool_enabled,
         languagetool_url: cfg.languagetool_url.clone(),
+        grammalecte_enabled: cfg.grammalecte_enabled,
+        grammalecte_url: cfg.grammalecte_url.clone(),
         shortcut: cfg.shortcut.clone(),
         shortcut_style: cfg.shortcut_style.clone(),
         shortcut_reformulate: cfg.shortcut_reformulate.clone(),
@@ -112,6 +116,11 @@ fn build_client(cfg: &PlumeConfig) -> GeminiClient {
             url: cfg.languagetool_url.clone(),
             username: cfg.languagetool_username.clone(),
             api_key: cfg.languagetool_api_key.clone(),
+        })
+        .with_grammalecte(plume_core::grammalecte::GrammalecteConfig {
+            enabled: cfg.grammalecte_enabled,
+            url: cfg.grammalecte_url.clone(),
+            allow_cli: true,
         })
 }
 
@@ -169,6 +178,8 @@ fn update_config(
     groq_model: Option<String>,
     languagetool_enabled: Option<bool>,
     languagetool_url: Option<String>,
+    grammalecte_enabled: Option<bool>,
+    grammalecte_url: Option<String>,
     shortcut: Option<String>,
     shortcut_style: Option<String>,
     shortcut_reformulate: Option<String>,
@@ -203,6 +214,24 @@ fn update_config(
             } else {
                 return Err(
                     "URL LanguageTool invalide (HTTPS ou http://127.0.0.1 / localhost requis)."
+                        .to_string(),
+                );
+            }
+        }
+        if let Some(v) = grammalecte_enabled {
+            cfg.grammalecte_enabled = v;
+        }
+        if let Some(url) = grammalecte_url {
+            let trimmed = url.trim();
+            if trimmed.is_empty()
+                || trimmed.starts_with("https://")
+                || trimmed.starts_with("http://127.0.0.1")
+                || trimmed.starts_with("http://localhost")
+            {
+                cfg.grammalecte_url = trimmed.to_string();
+            } else {
+                return Err(
+                    "URL Grammalecte invalide (http://127.0.0.1 / localhost ou HTTPS requis)."
                         .to_string(),
                 );
             }

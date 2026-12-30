@@ -19,6 +19,7 @@ use crate::fallback::{
     build_groq_model_chain, call_openai_compatible_json_detailed, short_fallback_reason,
     DecodingProfile, FallbackConfig, FallbackProvider,
 };
+use crate::grammalecte::{check_grammalecte, GrammalecteConfig};
 use crate::languagetool::{apply_languagetool_matches, check_languagetool, LanguageToolConfig};
 
 enum ChainOutput {
@@ -29,7 +30,7 @@ enum ChainOutput {
     },
 }
 
-/// Client HTTP asynchrone orchestrant la chaîne personnalisable (défaut : Gemini → Groq → LanguageTool → Mistral AI).
+/// Client HTTP asynchrone orchestrant la chaîne personnalisable (défaut : Gemini → Groq → LanguageTool → Grammalecte → Mistral AI).
 #[derive(Clone)]
 pub struct GeminiClient {
     http: Client,
@@ -40,6 +41,7 @@ pub struct GeminiClient {
     provider_chain: Vec<ProviderId>,
     fallback: FallbackConfig,
     languagetool: LanguageToolConfig,
+    grammalecte: GrammalecteConfig,
 }
 
 #[derive(Debug, Deserialize)]
@@ -105,6 +107,7 @@ impl GeminiClient {
             provider_chain: crate::types::default_provider_chain(),
             fallback: FallbackConfig::default(),
             languagetool: LanguageToolConfig::default(),
+            grammalecte: GrammalecteConfig::default(),
         }
     }
 
@@ -134,6 +137,11 @@ impl GeminiClient {
         self
     }
 
+    pub fn with_grammalecte(mut self, gr: GrammalecteConfig) -> Self {
+        self.grammalecte = gr;
+        self
+    }
+
     pub fn has_api_key(&self) -> bool {
         !self.api_key.is_empty()
     }
@@ -143,15 +151,15 @@ impl GeminiClient {
     }
 
     pub fn can_handle_mode(&self, mode: crate::types::TaskMode) -> bool {
+        let is_rule_mode = matches!(
+            mode,
+            crate::types::TaskMode::Strict | crate::types::TaskMode::StyleCheck
+        );
         self.has_any_api_key()
-            || (self.languagetool.enabled
-                && matches!(
-                    mode,
-                    crate::types::TaskMode::Strict | crate::types::TaskMode::StyleCheck
-                ))
+            || (is_rule_mode && (self.languagetool.enabled || self.grammalecte.enabled))
     }
 
-    /// Exécute une correction, vérification de style ou reformulation via Gemini (ou secours Mistral / Groq).
+    /// Exécute une correction, vérification de style ou reformulation via Gemini (ou secours Mistral / Groq / LanguageTool / Grammalecte).
     pub async fn process(&self, req: &ProcessRequest) -> Result<ProcessResponse, PlumeError> {
         self.process_with_trace(req, |_| {}).await
     }
@@ -168,7 +176,7 @@ impl GeminiClient {
         if req.text.trim().is_empty() {
             return Err(PlumeError::EmptyInput);
         }
-        if !self.can_handle_mode(req.mode) {
+        if req.forced_provider.is_none() && !self.can_handle_mode(req.mode) {
             return Err(PlumeError::MissingApiKey);
         }
 
@@ -210,9 +218,18 @@ impl GeminiClient {
             None
         };
 
+        // Si l'utilisateur force un moteur précis depuis l'en-tête, on ne tente QUE celui-ci.
+        let forced_slice: Vec<ProviderId>;
+        let order: &[ProviderId] = if let Some(forced) = req.forced_provider {
+            forced_slice = vec![forced];
+            &forced_slice
+        } else {
+            &self.provider_chain
+        };
+
         let (provider_label, chain_out, fallback_warning, attempts) = self
             .execute_provider_chain_with_order(
-                &self.provider_chain,
+                order,
                 &model,
                 thinking_level,
                 &system_instruction,
@@ -534,6 +551,7 @@ Ne remplace JAMAIS ce mot par un autre, respecte strictement son sens réel, n'i
                 ProviderId::Gemini => !self.api_key.is_empty(),
                 ProviderId::Groq => !self.fallback.groq_api_key.trim().is_empty(),
                 ProviderId::LanguageTool => self.languagetool.enabled && lt_ctx.is_some(),
+                ProviderId::Grammalecte => self.grammalecte.enabled && lt_ctx.is_some(),
             })
             .collect();
 
@@ -548,7 +566,8 @@ Ne remplace JAMAIS ce mot par un autre, respecte strictement son sens réel, n'i
                 0 => "principal",
                 1 => "secours 1",
                 2 => "secours 2",
-                _ => "secours 3",
+                3 => "secours 3",
+                _ => "secours 4",
             };
             let has_more_providers = pos + 1 < active_chain.len();
 
@@ -835,6 +854,74 @@ Ne remplace JAMAIS ce mot par un autre, respecte strictement son sens réel, n'i
                             attempts[idx].detail = call_err.short_reason.clone();
                             on_trace(&attempts);
                             failed_providers.push("LanguageTool");
+                            errors.push(call_err.error.to_string());
+                        }
+                    }
+                }
+
+                ProviderId::Grammalecte => {
+                    let Some((raw_text, mode, preserve_markup)) = lt_ctx else {
+                        continue;
+                    };
+                    let idx = attempts.len();
+                    attempts.push(ProviderAttempt {
+                        provider: "Grammalecte".to_string(),
+                        model: "local".to_string(),
+                        tier: tier_label.to_string(),
+                        attempt: 1,
+                        status: "trying".to_string(),
+                        code: None,
+                        elapsed_ms: 0,
+                        detail: String::new(),
+                    });
+                    on_trace(&attempts);
+                    let started = Instant::now();
+
+                    match check_grammalecte(
+                        &self.http,
+                        &self.grammalecte,
+                        raw_text,
+                        mode,
+                        preserve_markup,
+                        10,
+                    )
+                    .await
+                    {
+                        Ok((result_text, changes, source_kind)) => {
+                            attempts[idx].model = source_kind.clone();
+                            attempts[idx].status = "ok".to_string();
+                            attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
+                            attempts[idx].detail = "OK (local)".to_string();
+                            on_trace(&attempts);
+                            let warning = if !failed_providers.is_empty() {
+                                Some(format!(
+                                    "{} indisponible(s) : correction effectuée hors-ligne via le {tier_label} (Grammalecte — {source_kind}).",
+                                    failed_providers.join(" / ")
+                                ))
+                            } else {
+                                None
+                            };
+                            return Ok((
+                                format!("grammalecte:{source_kind}"),
+                                ChainOutput::LanguageTool {
+                                    result_text,
+                                    changes,
+                                },
+                                warning,
+                                attempts,
+                            ));
+                        }
+                        Err(call_err) => {
+                            attempts[idx].status = if call_err.is_timeout {
+                                "timeout".to_string()
+                            } else {
+                                "error".to_string()
+                            };
+                            attempts[idx].code = call_err.code;
+                            attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
+                            attempts[idx].detail = call_err.short_reason.clone();
+                            on_trace(&attempts);
+                            failed_providers.push("Grammalecte");
                             errors.push(call_err.error.to_string());
                         }
                     }

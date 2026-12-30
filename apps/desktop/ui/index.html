@@ -194,14 +194,21 @@
             </button>
           </div>
           <div class="result-header-right">
-            <select id="quick-model-select" class="model-pill-select" aria-label="Changer de modèle Gemini" title="Cliquer pour changer de modèle Gemini">
-              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
-              <option value="gemini-3.6-flash">gemini-3.6-flash</option>
-              <option value="gemini-3.8-flash">gemini-3.8-flash</option>
-              <option value="gemini-helium">gemini-helium</option>
-              <option value="gemini-4-neon">gemini-4-neon</option>
-            </select>
-            <span id="provider-badge" class="meta-pill hidden"></span>
+            <div id="engine-picker-wrap" class="engine-picker-wrap">
+              <button
+                id="btn-engine-picker"
+                type="button"
+                class="engine-picker-btn"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                title="Cliquer pour choisir ou forcer un moteur (Auto, Gemini, Groq, LanguageTool, Grammalecte, Mistral AI)"
+              >
+                <span class="engine-picker-dot" aria-hidden="true"></span>
+                <span id="engine-picker-label">Auto</span>
+                <span class="engine-picker-caret" aria-hidden="true">▾</span>
+              </button>
+              <div id="engine-picker-menu" class="engine-picker-menu hidden" role="menu" aria-label="Choisir ou forcer un moteur"></div>
+            </div>
           </div>
         </div>
 
@@ -246,7 +253,7 @@
 
     <!-- Pied de page discret : version, date, auteur et clés API manquantes -->
     <footer class="app-footer">
-      <span id="footer-version">Plume v0.7.0 · 2026-12-30</span>
+      <span id="footer-version">Plume v0.8.0 · 2026-12-30</span>
       <span class="footer-sep" aria-hidden="true">·</span>
       <span id="footer-author">Philippe BAQUE - philippe@baque.fr</span>
       <span id="footer-missing-keys" class="footer-keys-wrap hidden" aria-live="polite"></span>
@@ -299,9 +306,10 @@
           <label>Ordre personnalisé des assistants (mémorisé)</label>
           <div id="cfg-provider-chain-list" class="chain-editor" role="list" aria-label="Ordre de priorité des assistants"></div>
           <div class="chain-presets">
-            <button type="button" class="chain-preset-btn" data-chain-preset="gemini,groq,languagetool,mistral" title="Gemini → Groq → LanguageTool → Mistral AI">Gratuit d’abord</button>
-            <button type="button" class="chain-preset-btn" data-chain-preset="mistral,gemini,groq,languagetool" title="Mistral AI → Gemini → Groq → LanguageTool">Meilleur en FR</button>
-            <button type="button" class="chain-preset-btn" data-chain-preset="languagetool,gemini,groq,mistral" title="LanguageTool → Gemini → Groq → Mistral AI">Règles d’abord</button>
+            <button type="button" class="chain-preset-btn" data-chain-preset="gemini,groq,languagetool,grammalecte,mistral" title="Gemini → Groq → LanguageTool → Grammalecte → Mistral AI">Gratuit d’abord</button>
+            <button type="button" class="chain-preset-btn" data-chain-preset="grammalecte,languagetool,gemini,groq,mistral" title="Grammalecte (local) → LanguageTool → Gemini → Groq → Mistral AI">Local d’abord</button>
+            <button type="button" class="chain-preset-btn" data-chain-preset="mistral,gemini,groq,languagetool,grammalecte" title="Mistral AI → Gemini → Groq → LanguageTool → Grammalecte">Meilleur en FR</button>
+            <button type="button" class="chain-preset-btn" data-chain-preset="languagetool,grammalecte,gemini,groq,mistral" title="LanguageTool → Grammalecte → Gemini → Groq → Mistral AI">Règles d’abord</button>
           </div>
           <small class="field-hint">
             Votre ordre est <strong>enregistré durablement</strong> (conservé après redémarrage et mise à jour).
@@ -376,7 +384,26 @@
           <small class="field-hint">Laissez vide pour l’API publique gratuite (20 req/min, ~20 Ko/texte). Compatible serveur auto-hébergé (<code>http://localhost:8010/v2/check</code>).</small>
         </div>
 
-        <div class="section-divider">4. Mistral AI (secours 3 par défaut — payant, meilleur en FR)</div>
+        <div class="section-divider">4. Grammalecte (secours 3 par défaut — local, hors-ligne)</div>
+
+        <div class="field-row">
+          <label class="checkbox-label" for="cfg-grammalecte-enabled">
+            <input id="cfg-grammalecte-enabled" type="checkbox" checked />
+            <span>Activer Grammalecte (100 % local, sans clé API — strict &amp; style)</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label for="cfg-grammalecte-url">Serveur local Grammalecte (optionnel)</label>
+          <input id="cfg-grammalecte-url" type="text" placeholder="http://127.0.0.1:8080/gc_text/fr" />
+          <small class="field-hint">
+            Fonctionne via <code>grammalecte-server.py</code> (URL par défaut : <code>http://127.0.0.1:8080/gc_text/fr</code>)
+            ou automatiquement via <code>grammalecte-cli</code> si présent dans votre <code>PATH</code> (desktop uniquement).
+            Utilisez le préréglage <strong>Local d’abord</strong> pour filtrer en quelques millisecondes avant l’IA.
+          </small>
+        </div>
+
+        <div class="section-divider">5. Mistral AI (secours 4 par défaut — payant, meilleur en FR)</div>
 
         <div class="field">
           <label for="cfg-mistral-key">Clé API Mistral AI</label>
@@ -442,7 +469,7 @@
 
           <div class="update-box">
             <div class="update-box-row">
-              <span id="settings-update-status" class="field-hint">Version actuelle : v0.7.0 (2026-12-30)</span>
+              <span id="settings-update-status" class="field-hint">Version actuelle : v0.8.0 (2026-12-30)</span>
               <button id="btn-settings-check-update" type="button" class="secondary-btn compact-btn">Vérifier</button>
             </div>
           </div>
@@ -489,22 +516,29 @@
         </section>
 
         <section class="help-section">
-          <h3>Ordre de priorité personnalisable (v0.7.0)</h3>
+          <h3>Ordre de priorité personnalisable &amp; moteur forcé (v0.8.0)</h3>
           <p>
-            Puisque Mistral AI est devenu payant, <strong>Plume v0.7.0</strong> utilise par défaut la chaîne gratuite-d’abord
-            <strong>Gemini → Groq → LanguageTool → Mistral AI</strong>. Tout moteur sans clé API (ou non applicable au mode demandé)
-            est sauté automatiquement. Vous pouvez <strong>réordonner librement les 4 moteurs</strong> dans
-            <em>Réglages</em> avec les flèches <strong>↑ / ↓</strong> ou les préréglages : votre ordre est
+            Puisque Mistral AI est devenu payant, <strong>Plume v0.8.0</strong> utilise par défaut la chaîne gratuite-d’abord
+            <strong>Gemini → Groq → LanguageTool → Grammalecte → Mistral AI</strong>. Tout moteur sans clé API (ou non applicable au mode demandé)
+            est sauté automatiquement. Vous pouvez <strong>réordonner librement les 5 moteurs</strong> dans
+            <em>Réglages</em> avec les flèches <strong>↑ / ↓</strong> ou les préréglages (<em>Gratuit d’abord</em>, <em>Local d’abord</em>, <em>Meilleur en FR</em>, <em>Règles d’abord</em>) : votre ordre est
             <strong>mémorisé durablement</strong> entre les sessions et les mises à jour.
+          </p>
+          <p>
+            <strong>Forcer un moteur en un clic :</strong> cliquez sur la pastille affichée en haut à droite du panneau de résultat
+            (ex. <code>Auto · Groq</code>) pour basculer entre le mode <strong>Auto</strong> et un moteur précis
+            (<strong>Gemini</strong> avec choix du modèle, <strong>Groq</strong>, <strong>LanguageTool</strong>, <strong>Grammalecte</strong> ou <strong>Mistral AI</strong>).
+            Lorsqu’un moteur est forcé, Plume n’effectue <strong>aucun repli silencieux</strong> vers un autre fournisseur.
           </p>
           <ol class="help-list">
             <li><strong>Google Gemini :</strong> gratuit (AI Studio), très performant sur les textes longs, la reformulation et la préservation du balisage (Markdown, LaTeX, HTML).</li>
             <li><strong>Groq (<code>openai/gpt-oss-120b</code>) :</strong> relais gratuit et quasi instantané si Gemini est saturé ou indisponible.</li>
-            <li><strong>LanguageTool (<code>v2/check</code>) :</strong> <strong>gratuit et sans aucune clé API</strong> (20 req/min, ~20 Ko max sur l’API publique ; URL auto-hébergée acceptée). Pris en charge pour <em>Correction stricte</em> et <em>Style &amp; lourdeurs</em> (avec protection du balisage) ; ignoré automatiquement pour <em>Reformuler</em>, les outils de langue et <em>Mot oublié</em>.</li>
+            <li><strong>LanguageTool (<code>v2/check</code>) :</strong> <strong>gratuit et sans aucune clé API</strong> (20 req/min, ~20 Ko max sur l’API publique ; URL auto-hébergée acceptée). Pris en charge pour <em>Correction stricte</em> et <em>Style &amp; lourdeurs</em> (avec protection du balisage).</li>
+            <li><strong>Grammalecte (local, 100 % hors-ligne) :</strong> correcteur open source français exécuté sur votre machine via <code>grammalecte-server.py</code> (<code>http://127.0.0.1:8080/gc_text/fr</code>) ou automatiquement via <code>grammalecte-cli</code>. Idéal comme filet de sécurité hors connexion (ex. dans le train) ou en tête de chaîne (<em>Local d’abord</em>) pour filtrer les fautes évidentes sans consommer de jetons.</li>
             <li><strong>Mistral AI (<code>mistral-small-latest</code>) :</strong> <strong>payante mais peu chère</strong> depuis décembre 2026 (~0,15 $/M entrée, ~0,60 $/M sortie). <strong>Bien que payante, Mistral AI reste la meilleure alternative pour le français</strong> grâce à son entraînement natif prioritaire sur la langue française (nuances, accords complexes, typographie «&nbsp;» sans angliciser vos tournures).</li>
           </ol>
           <p class="field-hint">
-            <strong>Astuce :</strong> si vous disposez d’une clé Mistral AI active et privilégiez la finesse en français, cliquez simplement sur le préréglage <strong>Meilleur en FR</strong> dans <em>Réglages</em> pour placer Mistral AI en tête.
+            <strong>Astuce :</strong> si vous disposez d’une clé Mistral AI active et privilégiez la finesse en français, cliquez sur le préréglage <strong>Meilleur en FR</strong> dans <em>Réglages</em>.
           </p>
         </section>
 
@@ -552,7 +586,19 @@
         </section>
 
         <section class="help-section">
-          <h3>4. Obtenir une clé API Mistral AI (4e par défaut — meilleur pour le français)</h3>
+          <h3>4. Installer Grammalecte en local (4e par défaut — hors-ligne)</h3>
+          <p>
+            Grammalecte est un correcteur français libre (GPLv3) sans API cloud publique : il s’exécute <strong>100 % sur votre ordinateur</strong>.
+          </p>
+          <ol class="help-list">
+            <li>Téléchargez l’archive CLI/serveur depuis <a href="https://grammalecte.net/" class="inline-link" data-external-url="https://grammalecte.net/">grammalecte.net</a> (nécessite Python 3).</li>
+            <li>Lancez <code>python3 grammalecte-server.py</code> (écoute sur <code>http://127.0.0.1:8080/gc_text/fr</code>) — ou ajoutez simplement <code>grammalecte-cli</code> à votre <code>PATH</code> (Plume le détecte automatiquement sur desktop).</li>
+            <li>Choisissez le préréglage <strong>Local d’abord</strong> pour corriger en quelques millisecondes avant de solliciter un LLM, ou laissez Grammalecte en secours hors connexion.</li>
+          </ol>
+        </section>
+
+        <section class="help-section">
+          <h3>5. Obtenir une clé API Mistral AI (5e par défaut — meilleur pour le français)</h3>
           <ol class="help-list">
             <li>Connectez-vous sur <a href="https://console.mistral.ai/api-keys" class="inline-link" data-external-url="https://console.mistral.ai/api-keys">console.mistral.ai/api-keys</a> (Mistral Studio).</li>
             <li>Activez la facturation dans <em>Admin Panel → Billing</em> : depuis <strong>décembre 2026</strong>, l’API Mistral est <strong>payante mais très peu chère</strong> (env. <code>0,15 $/M</code> jetons en entrée et <code>0,60 $/M</code> en sortie sur <code>mistral-small-latest</code> ; sans crédit actif, l’API renvoie une erreur <code>402</code>). Malgré ce coût modique, elle demeure <strong>la meilleure alternative pour corriger du français</strong>.</li>
@@ -572,7 +618,7 @@
         <section class="help-section about-card">
           <div class="about-row">
             <strong>Version</strong>
-            <span id="about-version">v0.7.0</span>
+            <span id="about-version">v0.8.0</span>
           </div>
           <div class="about-row">
             <strong>Date de version</strong>

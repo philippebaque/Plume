@@ -40,6 +40,9 @@ struct WebCredentials {
     #[serde(default = "default_true")]
     languagetool_enabled: bool,
     languagetool_url: String,
+    #[serde(default)]
+    grammalecte_enabled: bool,
+    grammalecte_url: String,
 }
 
 fn default_true() -> bool {
@@ -125,6 +128,11 @@ fn build_ephemeral_client(
             url: lt_url,
             username: String::new(),
             api_key: String::new(),
+        })
+        .with_grammalecte(plume_core::GrammalecteConfig {
+            enabled: state.allow_custom_lt_url && creds.grammalecte_enabled,
+            url: creds.grammalecte_url.clone(),
+            allow_cli: false,
         });
     Ok(client)
 }

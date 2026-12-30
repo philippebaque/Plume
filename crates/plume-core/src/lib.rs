@@ -3,6 +3,7 @@ pub mod diff;
 pub mod fallback;
 pub mod forgotten_words;
 pub mod gemini;
+pub mod grammalecte;
 pub mod languagetool;
 pub mod lexicon;
 pub mod markup;
@@ -27,6 +28,10 @@ pub use forgotten_words::{
     ForgottenWordEntry, VERIFIED_FORGOTTEN_WORDS,
 };
 pub use gemini::{GeminiClient, FORGOTTEN_WORD_ORDER};
+pub use grammalecte::{
+    apply_grammalecte_response, check_grammalecte, GrammalecteConfig, GrammalecteErrorItem,
+    GrammalecteParagraph, GrammalecteResponse, DEFAULT_GRAMMALECTE_URL,
+};
 pub use languagetool::{
     apply_languagetool_matches, check_languagetool, collect_protected_ranges,
     utf16_offset_to_byte_index, LanguageToolConfig, LtMatch, LtReplacement, LtResponse,
@@ -394,6 +399,7 @@ mod tests {
                 ProviderId::Gemini,
                 ProviderId::Groq,
                 ProviderId::LanguageTool,
+                ProviderId::Grammalecte,
                 ProviderId::Mistral,
             ]
         );
@@ -405,11 +411,13 @@ mod tests {
                 ProviderId::Gemini,
                 ProviderId::Groq,
                 ProviderId::LanguageTool,
+                ProviderId::Grammalecte,
             ]
         );
         let cfg: PlumeConfig = serde_json::from_str("{}").unwrap();
         assert_eq!(cfg.provider_chain, default_provider_chain());
         assert!(cfg.languagetool_enabled);
+        assert!(cfg.grammalecte_enabled);
     }
 
     #[test]
@@ -596,5 +604,70 @@ mod tests {
         assert!(supports_groq_reasoning_effort("openai/gpt-oss-20b"));
         assert!(supports_groq_reasoning_effort("qwen/qwen3.8-27b"));
         assert!(!supports_groq_reasoning_effort("llama-3.3-70b-versatile"));
+    }
+
+    #[test]
+    fn grammalecte_unicode_paragraphs_and_markup_protection() {
+        let text = "Été : il a mangé `code`.\nUn erreure à coriger.";
+        let p2_line = "Un erreure à coriger.";
+        let err1_start = p2_line[..p2_line.find("erreure").unwrap()].chars().count();
+        let err1_end = err1_start + "erreure".chars().count();
+        let err2_start = p2_line[..p2_line.find("coriger").unwrap()].chars().count();
+        let err2_end = err2_start + "coriger".chars().count();
+
+        let p1_line = "Été : il a mangé `code`.";
+        let code_start = p1_line[..p1_line.find("code").unwrap()].chars().count();
+        let code_end = code_start + "code".chars().count();
+
+        let resp = GrammalecteResponse {
+            data: vec![
+                GrammalecteParagraph {
+                    i_paragraph: 1,
+                    grammar_errors: vec![],
+                    spelling_errors: vec![GrammalecteErrorItem {
+                        n_start: code_start,
+                        n_end: code_end,
+                        s_type: String::new(),
+                        s_rule_id: String::new(),
+                        s_message: "Mot inconnu".to_string(),
+                        s_value: "code".to_string(),
+                        suggestions: vec!["CODE".to_string()],
+                    }],
+                },
+                GrammalecteParagraph {
+                    i_paragraph: 2,
+                    grammar_errors: vec![GrammalecteErrorItem {
+                        n_start: err1_start,
+                        n_end: err1_end,
+                        s_type: "gn".to_string(),
+                        s_rule_id: "g_accord".to_string(),
+                        s_message: "Accord en genre".to_string(),
+                        s_value: "erreure".to_string(),
+                        suggestions: vec!["erreur".to_string()],
+                    }],
+                    spelling_errors: vec![GrammalecteErrorItem {
+                        n_start: err2_start,
+                        n_end: err2_end,
+                        s_type: String::new(),
+                        s_rule_id: String::new(),
+                        s_message: "Orthographe".to_string(),
+                        s_value: "coriger".to_string(),
+                        suggestions: vec!["corriger".to_string()],
+                    }],
+                },
+            ],
+        };
+
+        let (strict_out, strict_changes) =
+            apply_grammalecte_response(text, &resp, TaskMode::Strict, true);
+        assert_eq!(strict_out, "Été : il a mangé `code`.\nUn erreur à corriger.");
+        assert_eq!(strict_changes.len(), 2);
+
+        let (style_out, style_changes) =
+            apply_grammalecte_response(text, &resp, TaskMode::StyleCheck, true);
+        assert!(style_out.contains("`code`"));
+        assert!(style_out.contains("erreure (suggestion : erreur)"));
+        assert!(style_out.contains("coriger (suggestion : corriger)"));
+        assert_eq!(style_changes.len(), 2);
     }
 }

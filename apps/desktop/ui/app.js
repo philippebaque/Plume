@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.7.0",
+    version: "0.8.0",
     release_date: "2026-12-30",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -30,6 +30,8 @@
         mistralModel: String(raw.mistralModel || "mistral-small-latest"),
         languagetoolEnabled: raw.languagetoolEnabled !== false,
         languagetoolUrl: String(raw.languagetoolUrl || ""),
+        grammalecteEnabled: Boolean(raw.grammalecteEnabled),
+        grammalecteUrl: String(raw.grammalecteUrl || ""),
         providerChain: Array.isArray(raw.providerChain) ? raw.providerChain : null,
       };
     } catch {
@@ -43,6 +45,8 @@
         mistralModel: "mistral-small-latest",
         languagetoolEnabled: true,
         languagetoolUrl: "",
+        grammalecteEnabled: false,
+        grammalecteUrl: "",
         providerChain: null,
       };
     }
@@ -76,6 +80,8 @@
       provider_chain: normalizeProviderChain(ws.providerChain || activeProviderChain),
       languagetool_enabled: ws.languagetoolEnabled !== false,
       languagetool_url: webAllowCustomLtUrl ? ws.languagetoolUrl.trim() : "",
+      grammalecte_enabled: webAllowCustomLtUrl && Boolean(ws.grammalecteEnabled),
+      grammalecte_url: webAllowCustomLtUrl ? ws.grammalecteUrl.trim() : "",
     };
   }
 
@@ -88,27 +94,45 @@
       has_mistral_key: Boolean(ws.mistralApiKey.trim()),
       mistral_key_masked: maskApiKey(ws.mistralApiKey),
       languagetool_enabled: ws.languagetoolEnabled !== false,
+      grammalecte_enabled: webAllowCustomLtUrl && Boolean(ws.grammalecteEnabled),
       provider_chain: normalizeProviderChain(ws.providerChain || activeProviderChain),
     };
   }
 
-  const DEFAULT_PROVIDER_CHAIN = ["gemini", "groq", "languagetool", "mistral"];
+  const DEFAULT_PROVIDER_CHAIN = ["gemini", "groq", "languagetool", "grammalecte", "mistral"];
+
+  const GEMINI_MODEL_OPTIONS = [
+    { id: "gemini-3.5-flash-lite", short: "3.5-flash-lite" },
+    { id: "gemini-3.6-flash", short: "3.6-flash" },
+    { id: "gemini-3.8-flash", short: "3.8-flash" },
+    { id: "gemini-helium", short: "helium" },
+    { id: "gemini-4-neon", short: "4-neon" },
+  ];
 
   const PROVIDER_META = {
     gemini: {
       name: "Google Gemini",
+      short: "Gemini",
       desc: "Gratuit · textes longs & balisage",
     },
     groq: {
       name: "Groq",
+      short: "Groq",
       desc: "Gratuit · ultra rapide",
     },
     languagetool: {
       name: "LanguageTool",
+      short: "LanguageTool",
       desc: "Gratuit, sans clé · strict & style",
+    },
+    grammalecte: {
+      name: "Grammalecte",
+      short: "Grammalecte",
+      desc: "Local hors-ligne · strict & style",
     },
     mistral: {
       name: "Mistral AI",
+      short: "Mistral",
       desc: "Payant (peu cher) · meilleur en français",
     },
   };
@@ -150,8 +174,17 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
 
   let currentMode = "strict";
   let activeProviderChain = [...DEFAULT_PROVIDER_CHAIN];
+  let forcedProvider = (() => {
+    try {
+      const saved = localStorage.getItem("plume-forced-provider") || "";
+      return DEFAULT_PROVIDER_CHAIN.includes(saved) ? saved : "";
+    } catch {
+      return "";
+    }
+  })();
   let lastConfigSummary = null;
   let lastResponse = null;
+  let lastUsedProvider = "";
   let toastTimer = null;
   let pendingUpdateUrl = null;
   let appInfo = { ...APP_FALLBACK_INFO };
@@ -169,8 +202,10 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     changesCount: document.getElementById("changes-count"),
     reformsCount: document.getElementById("reforms-count"),
     detectedBadge: document.getElementById("detected-badge"),
-    quickModelSelect: document.getElementById("quick-model-select"),
-    providerBadge: document.getElementById("provider-badge"),
+    enginePickerWrap: document.getElementById("engine-picker-wrap"),
+    btnEnginePicker: document.getElementById("btn-engine-picker"),
+    enginePickerLabel: document.getElementById("engine-picker-label"),
+    enginePickerMenu: document.getElementById("engine-picker-menu"),
     warningBanner: document.getElementById("warning-banner"),
     errorBanner: document.getElementById("error-banner"),
     modeCaption: document.getElementById("mode-description"),
@@ -212,6 +247,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     cfgGroqModel: document.getElementById("cfg-groq-model"),
     cfgLtEnabled: document.getElementById("cfg-lt-enabled"),
     cfgLtUrl: document.getElementById("cfg-lt-url"),
+    cfgGrammalecteEnabled: document.getElementById("cfg-grammalecte-enabled"),
+    cfgGrammalecteUrl: document.getElementById("cfg-grammalecte-url"),
     cfgShortcut: document.getElementById("cfg-shortcut"),
     cfgShortcutStyle: document.getElementById("cfg-shortcut-style"),
     cfgShortcutReformulate: document.getElementById("cfg-shortcut-reformulate"),
@@ -253,25 +290,198 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
 
   let activeModel = localStorage.getItem("plume-model") || "gemini-3.5-flash-lite";
 
-  function syncModelSelectors(model) {
-    const candidate = String(model || "").trim() || "gemini-3.5-flash-lite";
-    activeModel = candidate;
-    if (el.quickModelSelect) {
-      el.quickModelSelect.value = candidate;
-      if (!el.quickModelSelect.value) {
-        activeModel = "gemini-3.5-flash-lite";
-        el.quickModelSelect.value = activeModel;
+  function shortGeminiModel(model) {
+    const clean = String(model || "").replace(/^gemini-/, "");
+    return clean || "3.5-flash-lite";
+  }
+
+  function formatProviderDisplay(providerRaw) {
+    const p = String(providerRaw || "").trim();
+    if (!p) return "";
+    if (p.startsWith("gemini:")) {
+      return `Gemini · ${shortGeminiModel(p.slice("gemini:".length))}`;
+    }
+    if (p.startsWith("groq:")) {
+      return "Groq";
+    }
+    if (p.startsWith("mistral:")) {
+      return "Mistral";
+    }
+    if (p.startsWith("languagetool:")) {
+      return "LanguageTool";
+    }
+    if (p.startsWith("grammalecte:")) {
+      return "Grammalecte";
+    }
+    if (p === "local:typographie") {
+      return "Typo locale";
+    }
+    return p;
+  }
+
+  function renderEnginePickerButton(providerRaw = lastUsedProvider) {
+    if (!el.btnEnginePicker || !el.enginePickerLabel) return;
+    el.btnEnginePicker.classList.remove("is-forced", "is-ok", "is-fallback");
+    if (forcedProvider) {
+      const meta = PROVIDER_META[forcedProvider] || { short: forcedProvider };
+      const label =
+        forcedProvider === "gemini"
+          ? `Forcé : Gemini · ${shortGeminiModel(activeModel)}`
+          : `Forcé : ${meta.short}`;
+      el.enginePickerLabel.textContent = label;
+      el.btnEnginePicker.classList.add("is-forced");
+      el.btnEnginePicker.title = `Moteur verrouillé sur ${meta.name} (aucun repli silencieux). Cliquer pour changer ou revenir en mode Auto.`;
+      return;
+    }
+
+    const usedLabel = formatProviderDisplay(providerRaw);
+    if (usedLabel) {
+      const usedKey = String(providerRaw || "").split(":")[0];
+      const firstInChain = activeProviderChain[0] || "gemini";
+      const isFallback =
+        usedKey && usedKey !== "local" && usedKey !== firstInChain;
+      el.enginePickerLabel.textContent = `Auto · ${usedLabel}`;
+      el.btnEnginePicker.classList.add(isFallback ? "is-fallback" : "is-ok");
+      el.btnEnginePicker.title = `Réponse produite par ${providerRaw}${isFallback ? " (secours)" : ""}. Cliquer pour forcer un moteur précis.`;
+    } else {
+      el.enginePickerLabel.textContent = "Auto";
+      el.btnEnginePicker.title =
+        "Mode automatique selon votre ordre personnalisé. Cliquer pour choisir ou forcer un moteur.";
+    }
+  }
+
+  function setForcedProvider(nextProvider, silent = false) {
+    const clean = DEFAULT_PROVIDER_CHAIN.includes(nextProvider) ? nextProvider : "";
+    forcedProvider = clean;
+    try {
+      if (clean) localStorage.setItem("plume-forced-provider", clean);
+      else localStorage.removeItem("plume-forced-provider");
+    } catch {
+      /* ignore */
+    }
+    renderEnginePickerButton(lastUsedProvider);
+    if (!silent) {
+      if (!clean) {
+        showToast("Mode moteur : Auto (chaîne personnalisée)");
+      } else {
+        const meta = PROVIDER_META[clean] || { name: clean };
+        showToast(
+          clean === "gemini"
+            ? `Moteur forcé : Gemini (${shortGeminiModel(activeModel)})`
+            : `Moteur forcé : ${meta.name}`
+        );
       }
     }
+  }
+
+  function closeEnginePicker() {
+    if (!el.enginePickerMenu || !el.btnEnginePicker) return;
+    el.enginePickerMenu.classList.add("hidden");
+    el.btnEnginePicker.setAttribute("aria-expanded", "false");
+  }
+
+  function renderEnginePickerMenu() {
+    if (!el.enginePickerMenu) return;
+    const chainPreview = activeProviderChain
+      .map((id) => (PROVIDER_META[id] ? PROVIDER_META[id].short : id))
+      .join(" → ");
+    const rows = [];
+    rows.push('<div class="engine-picker-head">Choix du moteur d’analyse</div>');
+    rows.push(`
+      <button type="button" role="menuitemradio" aria-checked="${forcedProvider === ""}" class="engine-menu-item ${forcedProvider === "" ? "is-active" : ""}" data-force-provider="">
+        <div class="engine-menu-item-top">
+          <span>Auto (chaîne personnalisée)</span>
+          <span class="engine-menu-badge ${forcedProvider === "" ? "active" : ""}">${forcedProvider === "" ? "Actif" : "Repli auto"}</span>
+        </div>
+        <span class="engine-menu-sub">${escapeHtml(chainPreview)}</span>
+      </button>
+      <div class="engine-menu-sep" role="separator"></div>
+    `);
+
+    for (const id of DEFAULT_PROVIDER_CHAIN) {
+      const meta = PROVIDER_META[id];
+      const st = providerStatusInfo(id, lastConfigSummary);
+      const isActive = forcedProvider === id;
+      const badgeClass = isActive ? "active" : st.ok ? "ok" : "";
+      const badgeText = isActive
+        ? "Forcé"
+        : id === "grammalecte"
+        ? st.ok
+          ? "Local"
+          : "Inactif"
+        : id === "languagetool"
+        ? st.ok
+          ? "Sans clé"
+          : "Inactif"
+        : st.ok
+        ? "Prêt"
+        : "Sans clé";
+      rows.push(`
+        <button type="button" role="menuitemradio" aria-checked="${isActive}" class="engine-menu-item ${isActive ? "is-active" : ""}" data-force-provider="${id}">
+          <div class="engine-menu-item-top">
+            <span>${escapeHtml(meta.name)}</span>
+            <span class="engine-menu-badge ${badgeClass}">${badgeText}</span>
+          </div>
+          <span class="engine-menu-sub">${escapeHtml(st.text || meta.desc)}</span>
+        </button>
+      `);
+      if (id === "gemini") {
+        rows.push(
+          `<div class="engine-gemini-models" role="group" aria-label="Modèles Gemini">${GEMINI_MODEL_OPTIONS.map(
+            (m) =>
+              `<button type="button" class="engine-model-chip ${activeModel === m.id ? "is-active" : ""}" data-force-gemini-model="${m.id}" title="Forcer Gemini avec ${m.id}">${escapeHtml(m.short)}</button>`
+          ).join("")}</div>`
+        );
+      }
+    }
+    rows.push(
+      '<div class="engine-menu-hint">En mode forcé, Plume n’effectue aucun repli silencieux vers un autre moteur.</div>'
+    );
+
+    el.enginePickerMenu.innerHTML = rows.join("");
+    el.enginePickerMenu.querySelectorAll("[data-force-provider]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setForcedProvider(btn.dataset.forceProvider || "");
+        closeEnginePicker();
+      });
+    });
+    el.enginePickerMenu.querySelectorAll("[data-force-gemini-model]").forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const model = btn.dataset.forceGeminiModel;
+        await applyModelChange(model);
+        setForcedProvider("gemini", true);
+        showToast(`Moteur forcé : Gemini (${shortGeminiModel(activeModel)})`);
+        closeEnginePicker();
+      });
+    });
+  }
+
+  function toggleEnginePicker() {
+    if (!el.enginePickerMenu || !el.btnEnginePicker) return;
+    const isHidden = el.enginePickerMenu.classList.contains("hidden");
+    if (isHidden) {
+      renderEnginePickerMenu();
+      el.enginePickerMenu.classList.remove("hidden");
+      el.btnEnginePicker.setAttribute("aria-expanded", "true");
+    } else {
+      closeEnginePicker();
+    }
+  }
+
+  function syncModelSelectors(model) {
+    const candidate = String(model || "").trim() || "gemini-3.5-flash-lite";
+    const known = GEMINI_MODEL_OPTIONS.some((m) => m.id === candidate);
+    activeModel = known ? candidate : "gemini-3.5-flash-lite";
     if (el.cfgModel) {
       el.cfgModel.value = activeModel;
       if (!el.cfgModel.value) {
-        el.cfgModel.value = "gemini-3.5-flash-lite";
         activeModel = "gemini-3.5-flash-lite";
-        if (el.quickModelSelect) el.quickModelSelect.value = activeModel;
+        el.cfgModel.value = activeModel;
       }
     }
     localStorage.setItem("plume-model", activeModel);
+    renderEnginePickerButton(lastUsedProvider);
   }
 
   async function applyModelChange(nextModel) {
@@ -575,38 +785,9 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     }
 
     const provider = resp.provider || "";
+    lastUsedProvider = provider;
     renderProviderTrace("main", resp.attempts, provider);
-    if (provider.startsWith("gemini:")) {
-      const usedModel = provider.slice("gemini:".length).trim();
-      if (usedModel && usedModel !== activeModel) {
-        el.providerBadge.textContent = "Secours";
-        el.providerBadge.title = `Réponse générée via ${usedModel}`;
-        el.providerBadge.classList.remove("hidden");
-      } else {
-        el.providerBadge.classList.add("hidden");
-      }
-    } else if (provider.startsWith("mistral:")) {
-      el.providerBadge.textContent = "Mistral";
-      el.providerBadge.title = `Secours 1 : ${provider}`;
-      el.providerBadge.classList.remove("hidden");
-    } else if (provider.startsWith("groq:")) {
-      el.providerBadge.textContent = "Groq";
-      el.providerBadge.title = `Réponse générée via ${provider}`;
-      el.providerBadge.classList.remove("hidden");
-    } else if (provider.startsWith("languagetool:")) {
-      el.providerBadge.textContent = "LanguageTool";
-      el.providerBadge.title = "Correction grammaticale via LanguageTool (API publique gratuite)";
-      el.providerBadge.classList.remove("hidden");
-    } else if (provider === "local:typographie") {
-      el.providerBadge.textContent = "Local";
-      el.providerBadge.title = "Typographie française locale (hors-ligne)";
-      el.providerBadge.classList.remove("hidden");
-    } else if (provider) {
-      el.providerBadge.textContent = provider;
-      el.providerBadge.classList.remove("hidden");
-    } else {
-      el.providerBadge.classList.add("hidden");
-    }
+    renderEnginePickerButton(provider);
 
     el.outputEmpty.classList.add("hidden");
     el.outputText.classList.remove("hidden");
@@ -880,12 +1061,13 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   }
 
   function initialTryingEntry() {
-    const first = activeProviderChain[0] || "gemini";
+    const first = forcedProvider || activeProviderChain[0] || "gemini";
+    const tier = forcedProvider ? "forcé" : "principal";
     if (first === "groq") {
       return {
         provider: "Groq",
         model: (el.cfgGroqModel && el.cfgGroqModel.value.trim()) || "openai/gpt-oss-120b",
-        tier: "principal",
+        tier,
         attempt: 1,
         status: "trying",
         code: null,
@@ -897,7 +1079,19 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       return {
         provider: "LanguageTool",
         model: "v2/check",
-        tier: "principal",
+        tier,
+        attempt: 1,
+        status: "trying",
+        code: null,
+        elapsed_ms: 0,
+        detail: "",
+      };
+    }
+    if (first === "grammalecte") {
+      return {
+        provider: "Grammalecte",
+        model: "local",
+        tier,
         attempt: 1,
         status: "trying",
         code: null,
@@ -909,7 +1103,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       return {
         provider: "Mistral AI",
         model: (el.cfgMistralModel && el.cfgMistralModel.value.trim()) || "mistral-small-latest",
-        tier: "principal",
+        tier,
         attempt: 1,
         status: "trying",
         code: null,
@@ -920,7 +1114,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     return {
       provider: "Gemini",
       model: activeModel,
-      tier: "principal",
+      tier,
       attempt: 1,
       status: "trying",
       code: null,
@@ -946,6 +1140,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         preserve_markup: el.preserveMarkup.checked,
         tones: selectedTones(),
         model: activeModel,
+        forced_provider: forcedProvider || null,
       };
       if (isTauri) {
         const resp = await invoke("process_text", { request });
@@ -1122,6 +1317,16 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         ? { text: "Actif (gratuit, sans clé)", ok: true }
         : { text: "Désactivé", ok: false };
     }
+    if (id === "grammalecte") {
+      const enabled = cfg
+        ? cfg.grammalecte_enabled !== false
+        : el.cfgGrammalecteEnabled
+        ? el.cfgGrammalecteEnabled.checked
+        : !isWebMode;
+      return enabled
+        ? { text: "Local / hors-ligne (sans clé)", ok: true }
+        : { text: isWebMode ? "Désactivé (desktop / serveur local)" : "Désactivé", ok: false };
+    }
     if (!cfg) return { text: PROVIDER_META[id]?.desc || "", ok: false };
     if (id === "gemini") {
       return cfg.has_api_key
@@ -1217,9 +1422,11 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
 
     el.footerMissingKeys.classList.remove("hidden");
     if (missing.length === 0) {
+      const localCount = (cfg.languagetool_enabled !== false ? 1 : 0) + (cfg.grammalecte_enabled !== false ? 1 : 0);
+      const activeTotal = 3 + localCount;
       el.footerMissingKeys.innerHTML =
         '<span class="footer-sep" aria-hidden="true">·</span>' +
-        '<span class="footer-keys-ok" title="Gemini, Groq, LanguageTool et Mistral AI sont tous actifs">✓ 4/4 moteurs actifs</span>';
+        `<span class="footer-keys-ok" title="Gemini, Groq, LanguageTool, Grammalecte et Mistral AI">✓ ${activeTotal}/5 moteurs actifs</span>`;
       return;
     }
 
@@ -1253,6 +1460,17 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       el.cfgLtUrl.disabled = !webAllowCustomLtUrl;
       if (!webAllowCustomLtUrl) {
         el.cfgLtUrl.title = "Désactivé sur ce serveur Web (sécurité anti-SSRF) : API publique utilisée.";
+      }
+    }
+    if (el.cfgGrammalecteEnabled) {
+      el.cfgGrammalecteEnabled.checked = webAllowCustomLtUrl && Boolean(ws.grammalecteEnabled);
+      el.cfgGrammalecteEnabled.disabled = !webAllowCustomLtUrl;
+    }
+    if (el.cfgGrammalecteUrl) {
+      el.cfgGrammalecteUrl.value = ws.grammalecteUrl || "";
+      el.cfgGrammalecteUrl.disabled = !webAllowCustomLtUrl;
+      if (!webAllowCustomLtUrl) {
+        el.cfgGrammalecteUrl.title = "Désactivé sur ce serveur Web (sécurité anti-SSRF). Utilisez l’application desktop pour Grammalecte local.";
       }
     }
     if (el.cfgKeyStatus) {
@@ -1361,6 +1579,12 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       if (el.cfgLtUrl) {
         el.cfgLtUrl.value = cfg.languagetool_url || "";
       }
+      if (el.cfgGrammalecteEnabled) {
+        el.cfgGrammalecteEnabled.checked = cfg.grammalecte_enabled !== false;
+      }
+      if (el.cfgGrammalecteUrl) {
+        el.cfgGrammalecteUrl.value = cfg.grammalecte_url || "";
+      }
       el.cfgKeyStatus.classList.toggle("key-ok", Boolean(cfg.has_api_key));
       el.cfgKeyStatus.textContent = cfg.has_api_key
         ? `✓ Clé enregistrée (${cfg.api_key_masked}). Laissez ce champ vide pour la conserver.`
@@ -1413,6 +1637,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       groqModel: el.cfgGroqModel ? el.cfgGroqModel.value : "",
       ltEnabled: el.cfgLtEnabled ? el.cfgLtEnabled.checked : true,
       ltUrl: el.cfgLtUrl ? el.cfgLtUrl.value : "",
+      grammalecteEnabled: el.cfgGrammalecteEnabled ? el.cfgGrammalecteEnabled.checked : true,
+      grammalecteUrl: el.cfgGrammalecteUrl ? el.cfgGrammalecteUrl.value : "",
       mistralKey: el.cfgMistralKey ? el.cfgMistralKey.value : "",
       mistralModel: el.cfgMistralModel ? el.cfgMistralModel.value : "",
       shortcut: el.cfgShortcut ? el.cfgShortcut.value : "",
@@ -1564,9 +1790,17 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
 
   el.input.addEventListener("input", updateInputStats);
   el.selectMarkup.addEventListener("change", updateInputStats);
-  if (el.quickModelSelect) {
-    el.quickModelSelect.addEventListener("change", () => applyModelChange(el.quickModelSelect.value));
+  if (el.btnEnginePicker) {
+    el.btnEnginePicker.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleEnginePicker();
+    });
   }
+  document.addEventListener("click", (e) => {
+    if (el.enginePickerWrap && !el.enginePickerWrap.contains(e.target)) {
+      closeEnginePicker();
+    }
+  });
   if (el.cfgModel) {
     el.cfgModel.addEventListener("change", () => applyModelChange(el.cfgModel.value));
   }
@@ -1602,7 +1836,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     el.reformsList.innerHTML = "";
     el.changesCount.textContent = "0";
     el.reformsCount.textContent = "0";
-    el.providerBadge.classList.add("hidden");
+    lastUsedProvider = "";
+    renderEnginePickerButton("");
     hideProviderTrace("main");
     el.btnCopy.disabled = true;
     el.btnReplace.disabled = true;
@@ -1672,6 +1907,16 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     });
   }
 
+  if (el.cfgGrammalecteEnabled) {
+    el.cfgGrammalecteEnabled.addEventListener("change", () => {
+      if (lastConfigSummary) {
+        lastConfigSummary.grammalecte_enabled = el.cfgGrammalecteEnabled.checked;
+      }
+      renderProviderChainEditor();
+      refreshSettingsDirty();
+    });
+  }
+
   const btnWebClearKeys = document.getElementById("btn-web-clear-keys");
   if (btnWebClearKeys) {
     btnWebClearKeys.addEventListener("click", () => {
@@ -1724,6 +1969,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
           : "mistral-small-latest",
         languagetoolEnabled: el.cfgLtEnabled ? el.cfgLtEnabled.checked : true,
         languagetoolUrl: el.cfgLtUrl ? el.cfgLtUrl.value.trim() : "",
+        grammalecteEnabled: el.cfgGrammalecteEnabled ? el.cfgGrammalecteEnabled.checked : false,
+        grammalecteUrl: el.cfgGrammalecteUrl ? el.cfgGrammalecteUrl.value.trim() : "",
         providerChain: normalizeProviderChain(activeProviderChain),
       };
       saveWebSettings(next);
@@ -1762,6 +2009,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
           : null,
         languagetoolEnabled: el.cfgLtEnabled ? el.cfgLtEnabled.checked : true,
         languagetoolUrl: el.cfgLtUrl ? el.cfgLtUrl.value.trim() : "",
+        grammalecteEnabled: el.cfgGrammalecteEnabled ? el.cfgGrammalecteEnabled.checked : true,
+        grammalecteUrl: el.cfgGrammalecteUrl ? el.cfgGrammalecteUrl.value.trim() : "",
         shortcut: el.cfgShortcut.value.trim(),
         shortcutStyle: el.cfgShortcutStyle.value.trim(),
         shortcutReformulate: el.cfgShortcutReformulate.value.trim(),
@@ -1792,6 +2041,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   // Raccourcis internes de l'application
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      closeEnginePicker();
       if (isSettingsOpen()) {
         if (el.settingsUnsavedAlert && !el.settingsUnsavedAlert.classList.contains("hidden")) {
           hideUnsavedAlert();

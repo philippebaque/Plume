@@ -178,6 +178,9 @@ pub struct ProcessRequest {
     /// Niveau de réflexion Gemini (surcharge optionnelle de la config).
     #[serde(default)]
     pub thinking_level: Option<ThinkingLevel>,
+    /// Force l'utilisation exclusive d'un seul moteur/LLM (aucun basculement si renseigné).
+    #[serde(default)]
+    pub forced_provider: Option<ProviderId>,
 }
 
 fn default_true() -> bool {
@@ -239,14 +242,16 @@ pub enum ProviderId {
     Groq,
     #[serde(rename = "languagetool")]
     LanguageTool,
+    Grammalecte,
     Mistral,
 }
 
 impl ProviderId {
-    pub const ALL: [ProviderId; 4] = [
+    pub const ALL: [ProviderId; 5] = [
         Self::Gemini,
         Self::Groq,
         Self::LanguageTool,
+        Self::Grammalecte,
         Self::Mistral,
     ];
 
@@ -255,24 +260,26 @@ impl ProviderId {
             Self::Gemini => "Gemini",
             Self::Groq => "Groq",
             Self::LanguageTool => "LanguageTool",
+            Self::Grammalecte => "Grammalecte",
             Self::Mistral => "Mistral AI",
         }
     }
 }
 
-/// Chaîne par défaut : Gemini → Groq → LanguageTool (gratuit) → Mistral AI (payant, réservé en ultime secours).
+/// Chaîne par défaut : Gemini → Groq → LanguageTool (gratuit) → Grammalecte (local) → Mistral AI (payant, réservé en ultime secours).
 pub fn default_provider_chain() -> Vec<ProviderId> {
     vec![
         ProviderId::Gemini,
         ProviderId::Groq,
         ProviderId::LanguageTool,
+        ProviderId::Grammalecte,
         ProviderId::Mistral,
     ]
 }
 
 /// Normalise une chaîne personnalisée (supprime les doublons et ajoute tout fournisseur manquant).
 pub fn normalize_provider_chain(raw: &[ProviderId]) -> Vec<ProviderId> {
-    let mut out = Vec::with_capacity(4);
+    let mut out = Vec::with_capacity(5);
     for id in raw {
         if !out.contains(id) {
             out.push(*id);
@@ -290,14 +297,14 @@ pub fn normalize_provider_chain(raw: &[ProviderId]) -> Vec<ProviderId> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ProviderOrder {
-    /// Gemini → Groq → LanguageTool → Mistral AI (nouveau défaut gratuit d'abord).
+    /// Gemini → Groq → LanguageTool → Grammalecte → Mistral AI (défaut gratuit/local d'abord).
     #[default]
     GeminiGroqLtMistral,
-    /// Mistral AI → Gemini → Groq (meilleure qualité française naturelle, API payante).
+    /// Mistral AI → Gemini → Groq → LanguageTool → Grammalecte (meilleure qualité française naturelle, API payante).
     MistralGeminiGroq,
-    /// Gemini → Mistral AI → Groq (textes très longs ou confidentiels avec compte pro/facturé).
+    /// Gemini → Mistral AI → Groq → LanguageTool → Grammalecte (textes très longs ou confidentiels).
     GeminiMistralGroq,
-    /// Groq → Gemini → Mistral AI (ultra rapide / confidentiel sans Mistral).
+    /// Groq → Gemini → LanguageTool → Grammalecte → Mistral AI (ultra rapide / confidentiel).
     GroqGeminiMistral,
 }
 
@@ -310,17 +317,20 @@ impl ProviderOrder {
                 ProviderId::Gemini,
                 ProviderId::Groq,
                 ProviderId::LanguageTool,
+                ProviderId::Grammalecte,
             ],
             Self::GeminiMistralGroq => vec![
                 ProviderId::Gemini,
                 ProviderId::Mistral,
                 ProviderId::Groq,
                 ProviderId::LanguageTool,
+                ProviderId::Grammalecte,
             ],
             Self::GroqGeminiMistral => vec![
                 ProviderId::Groq,
                 ProviderId::Gemini,
                 ProviderId::LanguageTool,
+                ProviderId::Grammalecte,
                 ProviderId::Mistral,
             ],
         }
@@ -376,6 +386,12 @@ pub struct PlumeConfig {
     /// Clé API optionnelle LanguageTool Plus.
     #[serde(default)]
     pub languagetool_api_key: String,
+    /// Active Grammalecte (correcteur local hors-ligne : serveur HTTP ou CLI).
+    #[serde(default = "default_true")]
+    pub grammalecte_enabled: bool,
+    /// Endpoint du serveur local Grammalecte (vide = http://127.0.0.1:8080/gc_text/fr).
+    #[serde(default)]
+    pub grammalecte_url: String,
     /// Raccourci global pour capturer et corriger la sélection (mode strict).
     #[serde(default = "default_shortcut")]
     pub shortcut: String,
@@ -447,6 +463,8 @@ impl Default for PlumeConfig {
             languagetool_url: String::new(),
             languagetool_username: String::new(),
             languagetool_api_key: String::new(),
+            grammalecte_enabled: true,
+            grammalecte_url: String::new(),
             shortcut: default_shortcut(),
             shortcut_style: default_shortcut_style(),
             shortcut_reformulate: default_shortcut_reformulate(),

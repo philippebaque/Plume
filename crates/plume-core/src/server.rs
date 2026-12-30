@@ -52,6 +52,7 @@ async fn health_handler(State(state): State<BridgeState>) -> Json<Value> {
         "provider_order": cfg.provider_order,
         "provider_chain": cfg.provider_chain,
         "languagetool_enabled": cfg.languagetool_enabled,
+        "grammalecte_enabled": cfg.grammalecte_enabled,
         "thinking_level": cfg.thinking_level,
         "has_api_key": !cfg.gemini_api_key.trim().is_empty(),
         "has_mistral_key": !cfg.mistral_api_key.trim().is_empty(),
@@ -75,6 +76,11 @@ fn build_client(cfg: &PlumeConfig) -> GeminiClient {
             url: cfg.languagetool_url.clone(),
             username: cfg.languagetool_username.clone(),
             api_key: cfg.languagetool_api_key.clone(),
+        })
+        .with_grammalecte(crate::grammalecte::GrammalecteConfig {
+            enabled: cfg.grammalecte_enabled,
+            url: cfg.grammalecte_url.clone(),
+            allow_cli: true,
         })
 }
 
