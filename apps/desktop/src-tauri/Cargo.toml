@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Application desktop Plume (Rust + Tauri 2) pour la barre des menus macOS et la zone de notification Windows."
+description = "Application desktop Plume (Rust + Tauri 2) pour macOS, Windows et Linux (Debian, Ubuntu, Zorin OS)."
 
 [lib]
 name = "plume_desktop_lib"

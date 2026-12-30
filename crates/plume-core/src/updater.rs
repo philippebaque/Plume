@@ -8,7 +8,7 @@ use crate::PlumeError;
 
 pub const APP_NAME: &str = "Plume";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const APP_RELEASE_DATE: &str = "2026-12-29";
+pub const APP_RELEASE_DATE: &str = "2026-12-30";
 pub const APP_AUTHOR: &str = "Philippe BAQUE - philippe@baque.fr";
 pub const GITHUB_REPO: &str = "philippebaque/Plume";
 pub const GITHUB_REPO_URL: &str = "https://github.com/philippebaque/Plume";
@@ -66,7 +66,7 @@ fn pick_asset_for_platform(assets: &[GithubAsset], os: &str) -> Option<String> {
     let preferred_exts: &[&str] = match os {
         "macos" => &[".dmg", ".app.tar.gz", ".zip"],
         "windows" => &[".msi", ".exe", ".zip"],
-        _ => &[".AppImage", ".deb", ".zip"],
+        _ => &[".deb", ".AppImage", ".zip"],
     };
 
     for ext in preferred_exts {
