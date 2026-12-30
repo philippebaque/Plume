@@ -165,12 +165,14 @@ Toutes les clés sont stockées **localement** dans votre fichier de configurati
 3. Copiez la clé générée (`gsk_…`) et collez-la dans **Réglages → Clé API Groq**. L'offre gratuite fonctionne **sans carte bancaire**.
 4. **Modèle utilisé :** `llama-3.3-70b-versatile` ayant été déprécié pour les offres gratuites/développeur le 16 août 2026, Plume utilise par défaut **`openai/gpt-oss-120b`** (remplaçant officiel à ~500 jetons/s). Si vous utilisez un compte Enterprise ou un autre identifiant actif, vous pouvez modifier le champ *Modèle Groq* (Plume bascule automatiquement sur `openai/gpt-oss-20b` puis `llama-3.3-70b-versatile` si nécessaire).
 
-### 4. Installer l'extension Chrome (Manifest V3)
+### 4. Installer l'extension Chrome / Vivaldi (Manifest V3)
 
-1. Ouvrez `chrome://extensions/`.
-2. Activez le **Mode développeur** (en haut à droite).
-3. Cliquez sur **Charger l'extension non empaquetée** et sélectionnez le dossier `apps/extension/`.
-4. Sélectionnez du texte sur n'importe quelle page (ou dans un champ texte / `textarea` / `contenteditable`) et utilisez la pastille flottante **Plume**, le clic droit ou `Alt+Shift+P / Y / R`.
+L'extension (`apps/extension/`) est compatible avec **Google Chrome**, **Vivaldi**, **Brave**, **Edge**, **Arc** et **Opera** (tous navigateurs Chromium).
+
+- **Sur Chrome** : ouvrez `chrome://extensions/`, activez le **Mode développeur** (en haut à droite), puis **Charger l'extension non empaquetée** → dossier `apps/extension/` (ou archive `plume-chrome-extension.zip` décompressée depuis les Releases GitHub).
+- **Sur Vivaldi** : ouvrez `vivaldi://extensions/`, activez le **Mode développeur** (en haut à droite), puis **Charger l'extension non empaquetée** → dossier `apps/extension/`.
+- **Utilisation** : sélectionnez du texte sur n'importe quelle page (ou dans un champ texte / `textarea` / `contenteditable`) et utilisez la pastille flottante **Plume**, le clic droit ou `Alt+Shift+P / Y / R`.
+- **4 modes de connexion** (dans **Options**) : *Automatique*, *Application desktop (`127.0.0.1`)*, *Serveur **Plume Web (Docker, BYOK)** (avec permission demandée uniquement pour l'origine choisie)* ou *API directes* (`Gemini → Groq → LanguageTool → Mistral AI`, ordre personnalisable).
 
 ### 5. Déployer la version Web avec Docker (BYOK — clé par utilisateur)
 

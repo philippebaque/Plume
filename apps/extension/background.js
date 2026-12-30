@@ -9,10 +9,11 @@ const DEFAULT_PROVIDER_CHAIN = ["gemini", "groq", "languagetool", "mistral"];
 const DEFAULT_LANGUAGETOOL_URL = "https://api.languagetool.org/v2/check";
 
 const DEFAULT_SETTINGS = {
-  providerMode: "auto", // "auto" | "bridge" | "direct"
+  providerMode: "auto", // "auto" | "bridge" | "direct" | "web"
   providerChain: DEFAULT_PROVIDER_CHAIN,
   providerOrder: "gemini_groq_lt_mistral",
   bridgePort: 47831,
+  webServerUrl: "",
   geminiApiKey: "",
   model: "gemini-3.5-flash-lite",
   thinkingLevel: "low",
@@ -876,6 +877,55 @@ async function callGeminiDirect(settings, request) {
   );
 }
 
+async function callWebServer(settings, request) {
+  const baseUrl = String(settings.webServerUrl || "").trim().replace(/\/+$/, "");
+  if (!baseUrl || (!baseUrl.startsWith("https://") && !baseUrl.startsWith("http://"))) {
+    throw new Error(
+      "URL du serveur Plume Web manquante ou invalide. Ouvrez les options de l’extension (ex. https://plume.exemple.fr ou http://localhost:8080)."
+    );
+  }
+  const credentials = {
+    gemini_api_key: String(settings.geminiApiKey || "").trim(),
+    model: normalizeModelName(settings.model),
+    thinking_level: ["low", "medium", "high"].includes(settings.thinkingLevel)
+      ? settings.thinkingLevel
+      : "low",
+    groq_api_key: String(settings.groqApiKey || "").trim(),
+    groq_model: String(settings.groqModel || "").trim() || "openai/gpt-oss-120b",
+    mistral_api_key: String(settings.mistralApiKey || "").trim(),
+    mistral_model: String(settings.mistralModel || "").trim() || "mistral-small-latest",
+    provider_chain: normalizeProviderChain(settings.providerChain),
+    languagetool_enabled: settings.languagetoolEnabled !== false,
+    languagetool_url: String(settings.languagetoolUrl || "").trim(),
+  };
+
+  let resp;
+  try {
+    resp = await fetchWithTimeout(
+      `${baseUrl}/api/web/process`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credentials, request }),
+      },
+      45000
+    );
+  } catch (err) {
+    const isTimeout = err?.name === "AbortError";
+    throw new Error(
+      isTimeout
+        ? `Délai d’attente dépassé vers le serveur Plume Web (${baseUrl}).`
+        : `Connexion impossible vers le serveur Plume Web (${baseUrl}). Vérifiez l’URL et l’autorisation d’accès.`
+    );
+  }
+
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data?.error || `Erreur serveur Plume Web (HTTP ${resp.status}).`);
+  }
+  return data;
+}
+
 async function handleProcessRequest(request) {
   const settings = await getSettings();
   if (!request.text || !request.text.trim()) {
@@ -890,12 +940,16 @@ async function handleProcessRequest(request) {
     return callDesktopBridge(settings, request);
   }
 
+  if (settings.providerMode === "web") {
+    return callWebServer(settings, request);
+  }
+
   if (settings.providerMode === "direct") {
     return callGeminiDirect(settings, request);
   }
 
   // Mode "auto" : essaie d'abord le pont local Plume Desktop (partage clé & moteur Rust),
-  // puis bascule sur l'appel direct à Gemini si l'app desktop n'est pas lancée.
+  // puis bascule sur l'appel direct aux API si l'app desktop n'est pas lancée.
   try {
     return await callDesktopBridge(settings, request);
   } catch {

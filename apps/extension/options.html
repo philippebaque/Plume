@@ -38,6 +38,22 @@
     }
     button:hover { background: #C44D34; }
     .saved { color: #1F6E4E; font-size: 12.5px; font-weight: 600; }
+    .hdr-sticky {
+      position: sticky; top: 0; z-index: 10;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      background: #FFFFFF; margin: -24px -26px 18px; padding: 16px 26px;
+      border-bottom: 1px solid #E3DCD0; border-radius: 12px 12px 0 0;
+    }
+    .hdr-sticky h1 { margin: 0; }
+    .save-btn {
+      border: 1px solid transparent; border-radius: 7px; padding: 7px 14px;
+      font-size: 13px; font-weight: 600; cursor: pointer; color: #FFFFFF;
+      white-space: nowrap; transition: background 140ms ease, box-shadow 140ms ease;
+    }
+    .save-btn.is-saved { background: #1F6E4E; border-color: #195A40; }
+    .save-btn.is-saved:hover { background: #195A40; }
+    .save-btn.is-dirty { background: #C6362E; border-color: #A52A23; box-shadow: 0 0 0 2px rgba(198, 54, 46, 0.22); }
+    .save-btn.is-dirty:hover { background: #AE2C25; }
     .chain-list { display: flex; flex-direction: column; gap: 6px; }
     .chain-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid #E3DCD0; border-radius: 7px; background: #FAF8F4; }
     .chain-rank { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #CFC6B7; background: #FFFFFF; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
@@ -54,8 +70,11 @@
 </head>
 <body>
   <main class="card">
-    <h1>Options de Plume</h1>
-    <p class="lead">Connectez l’extension à l’application desktop Plume (recommandé) ou utilisez directement vos fournisseurs ci-dessous.</p>
+    <div class="hdr-sticky">
+      <h1>Options de Plume</h1>
+      <button id="btnSave" type="submit" form="form" class="save-btn is-saved">✓ Enregistré</button>
+    </div>
+    <p class="lead">Compatible <strong>Chrome, Vivaldi, Brave, Edge</strong>. Connectez l’extension à l’app desktop, à votre serveur <strong>Plume Web (Docker)</strong> ou utilisez directement vos clés API ci-dessous.</p>
 
     <form id="form">
       <div class="field">
@@ -63,8 +82,15 @@
         <select id="providerMode">
           <option value="auto">Automatique (app desktop si active, sinon API directe)</option>
           <option value="bridge">Uniquement via l’application desktop (127.0.0.1)</option>
+          <option value="web">Via mon serveur Plume Web (Docker, BYOK)</option>
           <option value="direct">Uniquement via les API directes</option>
         </select>
+      </div>
+
+      <div id="webServerField" class="field" style="display:none;">
+        <label for="webServerUrl">URL de votre serveur Plume Web (Docker)</label>
+        <input id="webServerUrl" type="text" placeholder="https://plume.exemple.fr ou http://localhost:8080" />
+        <small>Vos clés API ci-dessous restent stockées dans votre navigateur et ne sont jamais conservées sur le serveur.</small>
       </div>
 
       <div class="field">
@@ -155,7 +181,6 @@
 
       <div class="foot">
         <span id="saved" class="saved"></span>
-        <button type="submit">Enregistrer</button>
       </div>
     </form>
 
