@@ -3812,3 +3812,33 @@ body.is-web-mode #shortcut-hint {
   font-size: 11.5px;
   color: var(--ink-soft);
 }
+
+.lex-did-you-mean {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.lex-dym-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.lex-dym-chip {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.lex-dym-chip:hover {
+  filter: brightness(0.95);
+}

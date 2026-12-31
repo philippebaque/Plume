@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.9.2",
+    version: "0.9.3",
     release_date: "2026-12-31",
     author: "Philippe BAQUÉ - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -2938,10 +2938,35 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     lexEl.provider.classList.toggle("hidden", !lexProv);
     lexEl.error.classList.add("hidden");
 
+    const didYouMeanList = Array.isArray(resp.did_you_mean) ? resp.did_you_mean : [];
+    const renderDidYouMeanHtml = () => {
+      if (didYouMeanList.length === 0) return "";
+      return `
+        <div class="lex-did-you-mean">
+          <span class="lex-dym-label">Vouliez-vous dire :</span>
+          ${didYouMeanList
+            .map(
+              (w) =>
+                `<button type="button" class="lex-dym-chip" data-dym-word="${escLex(w)}">${escLex(w)}</button>`
+            )
+            .join("")}
+        </div>
+      `;
+    };
+    const bindDidYouMean = () => {
+      lexEl.result.querySelectorAll("[data-dym-word]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          lexEl.input.value = btn.dataset.dymWord || "";
+          runLexiconLookup();
+        });
+      });
+    };
+
     if (resp.kind === "dictionary") {
       const d = resp.dictionary;
       if (!d || !d.senses || d.senses.length === 0) {
-        lexEl.result.innerHTML = `<div class="lex-summary-bar">${escLex(resp.summary || "Aucune définition disponible pour ce terme.")}</div>`;
+        lexEl.result.innerHTML = `<div class="lex-summary-bar">${escLex(resp.summary || "Aucune définition disponible pour ce terme.")}${renderDidYouMeanHtml()}</div>`;
+        bindDidYouMean();
         syncLexEmptyState();
         return;
       }
@@ -3047,7 +3072,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     if (resp.kind === "conjugation") {
       const c = resp.conjugation;
       if (!c || !c.moods || c.moods.length === 0) {
-        lexEl.result.innerHTML = `<div class="lex-summary-bar">${escLex(resp.summary || "Aucune conjugaison disponible pour ce terme.")}</div>`;
+        lexEl.result.innerHTML = `<div class="lex-summary-bar">${escLex(resp.summary || "Aucune conjugaison disponible pour ce terme.")}${renderDidYouMeanHtml()}</div>`;
+        bindDidYouMean();
         syncLexEmptyState();
         return;
       }
@@ -3110,7 +3136,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     if (resp.kind === "synonyms" || resp.kind === "antonyms") {
       const entries = resp.entries || [];
       lexEl.result.innerHTML = `
-        <div class="lex-summary-bar">${escLex(resp.summary || "")}</div>
+        <div class="lex-summary-bar">${escLex(resp.summary || "")}${renderDidYouMeanHtml()}</div>
         ${
           entries.length === 0
             ? `<div class="empty-state"><p class="empty-title">Aucun résultat</p></div>`
@@ -3132,6 +3158,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
               </div>`
         }
       `;
+      bindDidYouMean();
       lexEl.result.querySelectorAll("[data-copy-word]").forEach((elWord) => {
         elWord.addEventListener("click", () => copyText(elWord.dataset.copyWord));
       });
@@ -3142,7 +3169,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     // Étymologie
     const et = resp.etymology;
     if (!et) {
-      lexEl.result.innerHTML = `<div class="lex-summary-bar">${escLex(resp.summary || "Aucune donnée étymologique.")}</div>`;
+      lexEl.result.innerHTML = `<div class="lex-summary-bar">${escLex(resp.summary || "Aucune donnée étymologique.")}${renderDidYouMeanHtml()}</div>`;
+      bindDidYouMean();
       syncLexEmptyState();
       return;
     }

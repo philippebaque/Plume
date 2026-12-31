@@ -238,3 +238,62 @@ pub fn check_local_spellcheck(
     changes.reverse();
     Ok((result, changes))
 }
+
+/// Vérifie si un mot isolé (ou composé avec trait d'union) existe dans le dictionnaire français Dicollecte.
+pub fn is_known_french_word(word: &str) -> bool {
+    let trimmed = word.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let Ok(dict) = dictionary() else {
+        return true; // En cas d'erreur improbable de chargement, ne pas bloquer l'utilisateur.
+    };
+    let check_part = |part: &str| -> bool {
+        let norm = part.replace('’', "'");
+        let lower = norm.to_lowercase();
+        dict.check(&norm) || dict.check(&lower)
+    };
+    if check_part(trimmed) {
+        return true;
+    }
+    if let Some((_, rest)) = split_french_elision(trimmed) {
+        if check_part(rest) {
+            return true;
+        }
+    }
+    if trimmed.contains('-') {
+        let parts: Vec<&str> = trimmed.split('-').filter(|p| !p.is_empty()).collect();
+        if !parts.is_empty() && parts.iter().all(|p| check_part(p)) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Retourne jusqu'à `limit` suggestions orthographiques françaises depuis Dicollecte pour un mot inconnu.
+pub fn suggest_french_words(word: &str, limit: usize) -> Vec<String> {
+    let trimmed = word.trim();
+    if trimmed.is_empty() || limit == 0 {
+        return Vec::new();
+    }
+    let Ok(dict) = dictionary() else {
+        return Vec::new();
+    };
+    let norm = trimmed.replace('’', "'");
+    let mut raw = Vec::new();
+    dict.suggest(&norm, &mut raw);
+    if raw.is_empty() {
+        dict.suggest(&norm.to_lowercase(), &mut raw);
+    }
+    let mut out = Vec::new();
+    for s in raw {
+        let s = s.trim().to_string();
+        if !s.is_empty() && !s.eq_ignore_ascii_case(trimmed) && !out.contains(&s) {
+            out.push(s);
+            if out.len() >= limit {
+                break;
+            }
+        }
+    }
+    out
+}

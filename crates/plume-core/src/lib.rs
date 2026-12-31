@@ -750,4 +750,22 @@ mod tests {
         let on_schema = prompts::build_response_schema_with_options(TaskMode::Strict, true);
         assert!(on_schema["properties"]["vocab_suggestions"].is_object());
     }
+
+    #[test]
+    fn dictionary_rejects_invented_words_and_suggests_real_french() {
+        assert!(!spellcheck::is_known_french_word("mangeotier"));
+        assert!(!spellcheck::is_known_french_word("mangetier"));
+        assert!(!spellcheck::is_known_french_word("manhuier"));
+        assert!(spellcheck::is_known_french_word("manguier"));
+
+        let s_mangeotier = spellcheck::suggest_french_words("mangeotier", 5);
+        assert!(!s_mangeotier.is_empty());
+        assert!(s_mangeotier.iter().all(|w| spellcheck::is_known_french_word(w)));
+
+        let s_manhuier = spellcheck::suggest_french_words("manhuier", 5);
+        assert!(
+            s_manhuier.iter().any(|s| s == "manguier"),
+            "Suggestions attendues avec 'manguier', reçu: {s_manhuier:?}"
+        );
+    }
 }

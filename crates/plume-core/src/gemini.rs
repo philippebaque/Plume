@@ -358,6 +358,53 @@ impl GeminiClient {
         if word.is_empty() {
             return Err(PlumeError::EmptyInput);
         }
+
+        // Vérification stricte anti-hallucination avant d'appeler le LLM :
+        // si c'est un mot isolé inconnu de Dicollecte ET absent du Wiktionnaire français,
+        // on ne laisse jamais le LLM inventer une définition.
+        if !word.contains(char::is_whitespace) && !crate::spellcheck::is_known_french_word(word) {
+            let attested_wiktionary =
+                crate::forgotten_words::verify_french_word_wiktionary(&self.http, word, 4)
+                    .await
+                    .unwrap_or(false);
+            if !attested_wiktionary {
+                let suggestions = crate::spellcheck::suggest_french_words(word, 5);
+                let msg = if suggestions.is_empty() {
+                    format!(
+                        "« {word} » n’est pas attesté dans les dictionnaires français (Dicollecte / Wiktionnaire). Vérifiez l’orthographe."
+                    )
+                } else {
+                    format!(
+                        "« {word} » n’est pas attesté dans les dictionnaires français (Dicollecte / Wiktionnaire). Vouliez-vous dire : {} ?",
+                        suggestions.join(", ")
+                    )
+                };
+                let attempt = ProviderAttempt {
+                    provider: "Vérification locale".to_string(),
+                    model: "Dicollecte + Wiktionnaire".to_string(),
+                    tier: "local".to_string(),
+                    attempt: 1,
+                    status: "ok".to_string(),
+                    code: None,
+                    elapsed_ms: 0,
+                    detail: "Mot non attesté (anti-hallucination)".to_string(),
+                };
+                on_trace(std::slice::from_ref(&attempt));
+                return Ok(crate::lexicon::LexiconResponse {
+                    word: word.to_string(),
+                    kind: req.kind,
+                    summary: msg,
+                    dictionary: None,
+                    conjugation: None,
+                    entries: Vec::new(),
+                    etymology: None,
+                    did_you_mean: suggestions,
+                    provider: "local:verification".to_string(),
+                    attempts: vec![attempt],
+                });
+            }
+        }
+
         if !self.has_any_api_key() {
             return Err(PlumeError::MissingApiKey);
         }
@@ -411,6 +458,8 @@ impl GeminiClient {
             entries: Vec<crate::lexicon::LexicalEntry>,
             #[serde(default)]
             etymology: Option<crate::lexicon::EtymologyData>,
+            #[serde(default)]
+            did_you_mean: Vec<String>,
         }
 
         let payload: LexiconPayload = parse_json_payload(&model_text)?;
@@ -438,6 +487,7 @@ impl GeminiClient {
             conjugation: payload.conjugation,
             entries: payload.entries,
             etymology: payload.etymology,
+            did_you_mean: payload.did_you_mean,
             provider,
             attempts,
         };

@@ -159,6 +159,9 @@ pub struct LexiconResponse {
     pub entries: Vec<LexicalEntry>,
     #[serde(default)]
     pub etymology: Option<EtymologyData>,
+    /// Suggestions orthographiques proches si le mot n'est pas attesté en français.
+    #[serde(default)]
+    pub did_you_mean: Vec<String>,
     pub provider: String,
     /// Historique des tentatives et bascules de modèles effectuées pour cette recherche.
     #[serde(default)]
@@ -413,6 +416,7 @@ pub fn default_dictionary_sources(word: &str) -> Vec<DictionarySource> {
 pub fn build_lexicon_instruction(kind: LexiconKind) -> String {
     let base = "Tu es Plume, un grammairien, lexicographe et linguiste de référence en langue française. \
 Réponds strictement en JSON valide conforme au schéma fourni, sans texte ni bloc Markdown autour. \
+RÈGLE ANTI-HALLUCINATION STRICTE : n'invente JAMAIS un mot, une définition, une phonétique ni un exemple pour une faute de frappe ou un mot inexistant. Si le mot demandé n'existe pas en français, laisse `senses` / `moods` / `entries` vides, explique clairement dans `summary` que le mot n'est pas attesté en français et propose uniquement de vrais mots proches dans `did_you_mean`. \
 Respecte scrupuleusement la typographie et l'orthographe françaises. \
 Utilise exclusivement de vrais caractères UTF-8 accentués (é, è, ê, ë, à, â, ç, î, ï, ô, ù, û, ü, œ, ’) : n'utilise JAMAIS d'entités HTML comme &eacute;, &egrave;, &agrave; ou &#233;.";
 
@@ -472,6 +476,7 @@ pub fn build_lexicon_schema(kind: LexiconKind) -> Value {
             "type": "OBJECT",
             "properties": {
                 "summary": { "type": "STRING" },
+                "did_you_mean": { "type": "ARRAY", "items": { "type": "STRING" } },
                 "dictionary": {
                     "type": "OBJECT",
                     "properties": {
