@@ -184,6 +184,7 @@ L'extension (`apps/extension/`) est compatible avec **Google Chrome**, **Vivaldi
 ### 5. Déployer la version Web avec Docker (BYOK — clé par utilisateur)
 
 La version Web repose sur le serveur Rust stateless **`plume-web`** (aucune clé ni aucun texte n'est stocké, partagé ou journalisé côté serveur). Chaque visiteur saisit **ses propres clés API** dans **Réglages**, conservées uniquement dans le **`localStorage` de son navigateur** (avec bouton *« Effacer mes clés »*). Sans clé, la **Typo locale**, la **Conjugaison hors-ligne** et **LanguageTool** (gratuit) restent immédiatement utilisables.
+BYOK: Bring Your Own Key
 
 ```bash
 docker compose up -d --build
