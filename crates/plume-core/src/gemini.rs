@@ -368,7 +368,19 @@ impl GeminiClient {
                     .await
                     .unwrap_or(false);
             if !attested_wiktionary {
-                let suggestions = crate::spellcheck::suggest_french_words(word, 5);
+                let model_for_suggest = req
+                    .model
+                    .as_deref()
+                    .filter(|m| !m.trim().is_empty())
+                    .map(normalize_model_name)
+                    .unwrap_or_else(|| self.default_model.clone());
+                let mut candidates = if self.has_any_api_key() {
+                    self.suggest_real_french_from_llm(word, &model_for_suggest).await
+                } else {
+                    Vec::new()
+                };
+                candidates.extend(crate::spellcheck::suggest_french_words(word, 6));
+                let suggestions = self.filter_verified_suggestions(candidates, word, 5).await;
                 let msg = if suggestions.is_empty() {
                     format!(
                         "« {word} » n’est pas attesté dans les dictionnaires français (Dicollecte / Wiktionnaire). Vérifiez l’orthographe."
@@ -479,6 +491,13 @@ impl GeminiClient {
             provider_label
         };
 
+        let verified_dym = if payload.did_you_mean.is_empty() {
+            Vec::new()
+        } else {
+            self.filter_verified_suggestions(payload.did_you_mean, word, 5)
+                .await
+        };
+
         let mut response = crate::lexicon::LexiconResponse {
             word: word.to_string(),
             kind: req.kind,
@@ -487,12 +506,85 @@ impl GeminiClient {
             conjugation: payload.conjugation,
             entries: payload.entries,
             etymology: payload.etymology,
-            did_you_mean: payload.did_you_mean,
+            did_you_mean: verified_dym,
             provider,
             attempts,
         };
         crate::lexicon::sanitize_lexicon_response(&mut response);
         Ok(response)
+    }
+
+    /// Demande au LLM uniquement des mots français réels proches d'une faute de frappe (sans définition).
+    async fn suggest_real_french_from_llm(&self, word: &str, model: &str) -> Vec<String> {
+        let sys = "Tu es un correcteur orthographique français. L'utilisateur a saisi un mot inexistant ou mal orthographié. Propose uniquement jusqu'à 5 VRAIS mots français courants et attestés (ex. pour « mangeotier » → « manguier », « mangeoire »). N'invente jamais de mot. Réponds strictement en JSON : {\"did_you_mean\": [\"...\"]}.";
+        let schema = json!({
+            "type": "OBJECT",
+            "properties": {
+                "did_you_mean": { "type": "ARRAY", "items": { "type": "STRING" } }
+            },
+            "required": ["did_you_mean"]
+        });
+        let user_prompt = format!("Faute de frappe probable à corriger :\n<<<\n{word}\n>>>");
+        let mut noop = |_: &[ProviderAttempt]| {};
+        let Ok((_, ChainOutput::JsonText(json_str), _, _)) = self
+            .execute_provider_chain_with_order(
+                &self.provider_chain,
+                model,
+                ThinkingLevel::Low,
+                sys,
+                &schema,
+                &user_prompt,
+                DecodingProfile::Strict,
+                None,
+                &mut noop,
+            )
+            .await
+        else {
+            return Vec::new();
+        };
+        #[derive(Deserialize)]
+        struct DymPayload {
+            #[serde(default)]
+            did_you_mean: Vec<String>,
+        }
+        parse_json_payload::<DymPayload>(&json_str)
+            .map(|p| p.did_you_mean)
+            .unwrap_or_default()
+    }
+
+    /// Ne conserve que des suggestions attestées dans Dicollecte ET dans le Wiktionnaire français.
+    async fn filter_verified_suggestions(
+        &self,
+        raw: Vec<String>,
+        target_word: &str,
+        limit: usize,
+    ) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let target_lower = target_word.trim().to_lowercase();
+        for item in raw {
+            let clean = item.trim().to_string();
+            if clean.is_empty()
+                || clean.to_lowercase() == target_lower
+                || out.iter().any(|x| x.eq_ignore_ascii_case(&clean))
+            {
+                continue;
+            }
+            if !crate::spellcheck::is_known_french_word(&clean) {
+                continue;
+            }
+            // Double vérification sur le Wiktionnaire français (si accessible en ligne).
+            let wik_ok = crate::forgotten_words::verify_french_word_wiktionary(&self.http, &clean, 3)
+                .await
+                .unwrap_or(true);
+            if !wik_ok {
+                continue;
+            }
+            out.push(clean);
+            if out.len() >= limit {
+                break;
+            }
+        }
+        out
     }
 
     /// Génère une fiche de « mot oublié » en interrogeant Gemini en priorité, puis Groq, puis Mistral AI.
