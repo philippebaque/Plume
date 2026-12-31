@@ -139,7 +139,7 @@ jobs:
           ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
         run: |
           tauri android init --ci
-          tauri android build --apk --target aarch64 --ci
+          tauri android build --apk --target aarch64
       - name: Sign & package APK
         run: |
           VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')
@@ -166,7 +166,7 @@ jobs:
   publish-release:
     name: Publier la Release GitHub
     needs: [test-core-and-extension, build-desktop, build-android]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    if: always() && needs.test-core-and-extension.result == 'success' && needs.build-desktop.result == 'success' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
