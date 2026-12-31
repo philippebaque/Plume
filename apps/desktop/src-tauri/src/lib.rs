@@ -603,6 +603,14 @@ pub fn run() {
 
     builder
         .setup(move |app| {
+            // Sur Android/iOS, utilise le répertoire interne privé de l'app (écriture autorisée).
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            if let Ok(dir) = app.path().app_config_dir() {
+                plume_core::config::set_config_dir(dir);
+                let reloaded = load_config();
+                *app.state::<AppState>().config.write().expect("config lock") = reloaded;
+            }
+
             // Sur macOS, Plume apparaît dans le Dock tout en restant accessible depuis la barre des menus.
             #[cfg(target_os = "macos")]
             {

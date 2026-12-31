@@ -1,11 +1,22 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use crate::types::PlumeConfig;
 use crate::PlumeError;
 
+static CONFIG_DIR_OVERRIDE: OnceLock<PathBuf> = OnceLock::new();
+
+/// Définit explicitement le dossier de configuration (utile sur Android/iOS où `dirs::config_dir()` est absent).
+pub fn set_config_dir(dir: PathBuf) {
+    let _ = CONFIG_DIR_OVERRIDE.set(dir);
+}
+
 /// Retourne le chemin du fichier de configuration Plume.
 pub fn config_path() -> PathBuf {
+    if let Some(dir) = CONFIG_DIR_OVERRIDE.get() {
+        return dir.join("config.json");
+    }
     let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
     base.join("plume").join("config.json")
 }
