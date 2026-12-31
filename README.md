@@ -208,6 +208,14 @@ Plume propose une version **Android** (interface adaptée aux écrans de smartph
    npx @tauri-apps/cli@2 android build --apk --target aarch64
    ```
 
+### 7. Installer sur iPhone / iPad (PWA sur GitHub Pages)
+
+Plume est déployé en **Progressive Web App (PWA)** HTTPS sur GitHub Pages (`https://philippebaque.github.io/Plume/`), sans perturber les builds desktop, Android ou Docker :
+
+1. Ouvrez `https://philippebaque.github.io/Plume/` dans **Safari** sur iPhone ou iPad.
+2. Appuyez sur **Partager** (carré avec flèche vers le haut) → **Sur l’écran d’accueil** → **Ajouter**.
+3. Lancez **Plume** depuis l’écran d’accueil (mode plein écran sans barre d’adresse). Vos clés API restent stockées localement dans le navigateur (`localStorage`) et interrogent directement Gemini, Groq, LanguageTool ou Mistral AI.
+
 ## LLM vs correcteurs à règles (Grammalecte, LanguageTool, Orthographe locale)
 
 Plume combine **deux familles de moteurs complémentaires** qui n'ont ni les mêmes capacités ni le même périmètre d'analyse :

@@ -1359,25 +1359,187 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         }
         renderResponse(await webResp.json());
       } else {
-        const bridgeResp = await fetch("http://127.0.0.1:47831/api/process", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(request),
-        });
-        if (!bridgeResp.ok) {
-          const data = await bridgeResp.json().catch(() => ({}));
-          throw new Error(
-            data.error ||
-              "Mode aperçu navigateur : lancez l'application Plume desktop ou utilisez « Typo locale »."
-          );
-        }
-        renderResponse(await bridgeResp.json());
+        const resp = await runDirectPwaProcess(request);
+        renderResponse(resp);
       }
     } catch (err) {
       showError(err && err.message ? err.message : String(err));
     } finally {
       setLoading(false);
     }
+  }
+
+  async function runDirectPwaProcess(request) {
+    const ws = loadWebSettings();
+    const chain = request.forced_provider
+      ? [request.forced_provider]
+      : normalizeProviderChain(ws.providerChain || activeProviderChain);
+    const errors = [];
+    const attempts = [];
+
+    const modeInstr =
+      request.mode === "style_check"
+        ? "Tu es un relecteur français exigeant. Signale les répétitions, phrases longues, voix passive et lourdeurs sans réécrire le texte, et repère les figures de style. Réponds en JSON : {result_text, changes:[{original,corrected,category,reason}], style_figures:[{id,name,family,excerpt,procedure,effect,heaviness_note}]}."
+        : request.mode === "reformulate"
+        ? `Tu es un rédacteur français. Propose des reformulations pour les tons demandés (${(request.tones || ["clear"]).join(", ")}). Réponds en JSON : {result_text, changes:[], reformulations:[{tone,label,text,summary}]}.`
+        : "Corrige uniquement l'orthographe, la grammaire, la conjugaison et la typographie française (espaces insécables, guillemets « ») sans reformuler ni changer le registre. Réponds en JSON : {result_text, changes:[{original,corrected,category,reason}]}.";
+
+    const markupRule = request.preserve_markup
+      ? " Préserve strictement tout balisage Markdown, LaTeX, HTML, blocs de code, URL et e-mails."
+      : "";
+    const vocabRule = request.vocab_suggestions
+      ? " Ajoute au plus 2 suggestions lexicales subtiles dans vocab_suggestions:[{original,suggestion,reason}] sans modifier result_text."
+      : "";
+    const systemPrompt = `${modeInstr}${markupRule}${vocabRule} Réponds exclusivement en JSON valide.`;
+    const userPrompt = `Texte à traiter :\n<<<\n${request.text}\n>>>`;
+
+    const buildDiff = (orig, res) => {
+      if (orig === res) return [{ kind: "equal", text: res }];
+      return [
+        { kind: "delete", text: orig },
+        { kind: "insert", text: res },
+      ];
+    };
+
+    for (const id of chain) {
+      if (id === "grammalecte" || id === "local_spell") continue;
+      if (id === "languagetool") {
+        if (ws.languagetoolEnabled === false || request.mode === "reformulate") continue;
+        const started = performance.now();
+        try {
+          const ltUrl = (ws.languagetoolUrl || "").trim() || "https://api.languagetool.org/v2/check";
+          const body = new URLSearchParams({ text: request.text, language: "fr" });
+          const r = await fetch(ltUrl, { method: "POST", body });
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const data = await r.json();
+          const matches = (data.matches || []).slice().sort((a, b) => b.offset - a.offset);
+          let out = request.text;
+          const changes = [];
+          for (const m of matches) {
+            const repl = m.replacements && m.replacements[0] ? m.replacements[0].value : "";
+            const orig = out.slice(m.offset, m.offset + m.length);
+            if (request.mode === "strict" && repl && repl !== orig) {
+              out = out.slice(0, m.offset) + repl + out.slice(m.offset + m.length);
+              changes.unshift({ original: orig, corrected: repl, category: "grammaire", reason: m.message || "LanguageTool" });
+            } else if (request.mode === "style_check" && (repl || m.message)) {
+              const note = ` (suggestion : ${repl || m.message})`;
+              out = out.slice(0, m.offset + m.length) + note + out.slice(m.offset + m.length);
+              changes.unshift({ original: orig, corrected: repl || m.message, category: "lourdeur", reason: m.message || "LanguageTool" });
+            }
+          }
+          attempts.push({ provider: "LanguageTool", model: "v2/check", tier: "web", attempt: 1, status: "ok", elapsed_ms: Math.round(performance.now() - started), detail: "OK" });
+          return {
+            mode: request.mode,
+            detected_markup: request.markup || "plain",
+            original_text: request.text,
+            result_text: out,
+            changes,
+            reformulations: [],
+            style_figures: [],
+            vocab_suggestions: [],
+            diff: buildDiff(request.text, out),
+            warnings: [],
+            provider: "languagetool:v2",
+            attempts,
+          };
+        } catch (err) {
+          errors.push(`LanguageTool: ${err.message || err}`);
+          continue;
+        }
+      }
+
+      if (id === "gemini" && ws.geminiApiKey) {
+        const started = performance.now();
+        const model = request.model || ws.model || "gemini-3.5-flash-lite";
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+          const r = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": ws.geminiApiKey },
+            body: JSON.stringify({
+              system_instruction: { parts: [{ text: systemPrompt }] },
+              contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+              generationConfig: { responseMimeType: "application/json", temperature: 0.0 },
+            }),
+          });
+          const data = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(data?.error?.message || `HTTP ${r.status}`);
+          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+          const payload = JSON.parse(rawText);
+          const resultText = payload.result_text || request.text;
+          attempts.push({ provider: "Gemini", model, tier: "web", attempt: 1, status: "ok", elapsed_ms: Math.round(performance.now() - started), detail: "OK" });
+          return {
+            mode: request.mode,
+            detected_markup: request.markup || "plain",
+            original_text: request.text,
+            result_text: resultText,
+            changes: payload.changes || [],
+            reformulations: payload.reformulations || [],
+            style_figures: payload.style_figures || [],
+            vocab_suggestions: payload.vocab_suggestions || [],
+            diff: buildDiff(request.text, resultText),
+            warnings: [],
+            provider: `gemini:${model}`,
+            attempts,
+          };
+        } catch (err) {
+          errors.push(`Gemini: ${err.message || err}`);
+          continue;
+        }
+      }
+
+      if ((id === "groq" && ws.groqApiKey) || (id === "mistral" && ws.mistralApiKey)) {
+        const isGroq = id === "groq";
+        const key = isGroq ? ws.groqApiKey : ws.mistralApiKey;
+        const model = isGroq ? ws.groqModel || "openai/gpt-oss-120b" : ws.mistralModel || "mistral-small-latest";
+        const endpoint = isGroq ? "https://api.groq.com/openai/v1/chat/completions" : "https://api.mistral.ai/v1/chat/completions";
+        const started = performance.now();
+        try {
+          const r = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+            body: JSON.stringify({
+              model,
+              temperature: 0.0,
+              response_format: { type: "json_object" },
+              messages: [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: userPrompt },
+              ],
+            }),
+          });
+          const data = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(data?.error?.message || `HTTP ${r.status}`);
+          const rawText = data?.choices?.[0]?.message?.content || "{}";
+          const payload = JSON.parse(rawText);
+          const resultText = payload.result_text || request.text;
+          attempts.push({ provider: isGroq ? "Groq" : "Mistral AI", model, tier: "web", attempt: 1, status: "ok", elapsed_ms: Math.round(performance.now() - started), detail: "OK" });
+          return {
+            mode: request.mode,
+            detected_markup: request.markup || "plain",
+            original_text: request.text,
+            result_text: resultText,
+            changes: payload.changes || [],
+            reformulations: payload.reformulations || [],
+            style_figures: payload.style_figures || [],
+            vocab_suggestions: payload.vocab_suggestions || [],
+            diff: buildDiff(request.text, resultText),
+            warnings: [],
+            provider: `${id}:${model}`,
+            attempts,
+          };
+        } catch (err) {
+          errors.push(`${id}: ${err.message || err}`);
+          continue;
+        }
+      }
+    }
+
+    throw new Error(
+      errors.length > 0
+        ? errors.join(" | ")
+        : "Ajoutez une clé API (Gemini, Groq ou Mistral) dans Réglages, ou activez LanguageTool."
+    );
   }
 
   async function copyText(text) {
@@ -1729,21 +1891,16 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         }
       }
 
-      if (isWebMode) {
+      if (isWebMode || !isTauri) {
         el.statusSubtitle.textContent = "Version Web (BYOK — vos clés restent dans ce navigateur)";
         applyWebSettingsToUi(loadWebSettings());
         return;
       }
 
-      el.statusSubtitle.textContent = "Aperçu navigateur (pont local si actif)";
+      el.statusSubtitle.textContent = "Version Web PWA (clés locales dans ce navigateur)";
       applyAppInfo(APP_FALLBACK_INFO);
-      syncModelSelectors(activeModel);
-      try {
-        const savedChain = JSON.parse(localStorage.getItem("plume-provider-chain") || "null");
-        activeProviderChain = normalizeProviderChain(savedChain);
-      } catch {
-        activeProviderChain = [...DEFAULT_PROVIDER_CHAIN];
-      }
+      applyWebSettingsToUi(loadWebSettings());
+      return;
       renderProviderChainEditor();
       fetch("http://127.0.0.1:47831/health")
         .then((r) => (r.ok ? r.json() : null))
@@ -2115,7 +2272,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     el.btnExportConfig.addEventListener("click", async () => {
       try {
         let jsonStr = "";
-        if (isWebMode) {
+        if (isWebMode || !isTauri) {
           jsonStr = JSON.stringify(loadWebSettings(), null, 2);
         } else if (isTauri) {
           jsonStr = await invoke("export_config_json");
@@ -2152,7 +2309,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       const raw = el.importConfigText ? el.importConfigText.value.trim() : "";
       if (!raw) return;
       try {
-        if (isWebMode) {
+        if (isWebMode || !isTauri) {
           const parsed = JSON.parse(raw);
           saveWebSettings(parsed);
           applyWebSettingsToUi(loadWebSettings());
@@ -2275,7 +2432,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     } catch {
       /* ignore */
     }
-    if (isWebMode) {
+    if (isWebMode || !isTauri) {
       const prev = loadWebSettings();
       const next = {
         geminiApiKey: el.cfgApiKey.value.trim() || prev.geminiApiKey,

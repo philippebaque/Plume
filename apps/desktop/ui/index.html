@@ -3,6 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Plume" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#111111" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
   <title>Plume — Correcteur &amp; reformulation française</title>
   <meta name="description" content="Application de bureau Plume (Rust &amp; Tauri) pour corriger l'orthographe, la grammaire, la typographie française et reformuler vos textes avec Gemini." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='7' fill='%23FAF7F2' stroke='%23E3DCD0'/%3E%3Cg transform='translate(16 15.5) rotate(45)'%3E%3Cpath d='M-.5 8.5L-2.2 4.5-5.1.5-3.6-4.2H3.6L5.1.5 2.2 4.5.5 8.5Z' fill='%231C2229'/%3E%3Cpath d='M-3.8-5.1L-4.2-8.7H4.2L3.8-5.1Z' fill='%231C2229'/%3E%3Crect x='-.45' y='.4' width='.9' height='8.2' fill='%23FAF7F2'/%3E%3Ccircle cx='0' cy='0' r='1.45' fill='%23FAF7F2'/%3E%3Ccircle cx='0' cy='9.2' r='1.75' fill='%23C44D34'/%3E%3C/g%3E%3C/svg%3E" />
@@ -852,5 +858,12 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="app.js"></script>
+  <script>
+    if (!window.__TAURI__ && "serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
 </body>
 </html>
