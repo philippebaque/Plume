@@ -135,9 +135,11 @@ jobs:
         working-directory: apps/desktop/src-tauri
         env:
           NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
         run: |
           tauri android init --ci
-          tauri android build --apk --target aarch64
+          tauri android build --apk --target aarch64 --ci
       - name: Sign & package APK
         run: |
           VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')

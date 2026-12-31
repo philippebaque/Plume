@@ -92,6 +92,7 @@ pub fn process_local_typography(text: &str, requested_markup: MarkupFormat) -> P
         changes,
         reformulations: Vec::new(),
         style_figures: Vec::new(),
+        vocab_suggestions: Vec::new(),
         diff,
         warnings,
         provider: "local:typographie".to_string(),
@@ -729,5 +730,24 @@ mod tests {
         assert_eq!(style_changes.len(), 2);
 
         assert!(default_provider_chain().contains(&ProviderId::LocalSpell));
+    }
+
+    #[test]
+    fn vocab_suggestions_prompt_and_schema_are_opt_in() {
+        let off_prompt =
+            build_system_instruction(TaskMode::Strict, MarkupFormat::Plain, false, &[]);
+        assert!(!off_prompt.contains("vocab_suggestions"));
+
+        let on_prompt = prompts::build_system_instruction_with_options(
+            TaskMode::Strict,
+            MarkupFormat::Plain,
+            false,
+            &[],
+            true,
+        );
+        assert!(on_prompt.contains("vocab_suggestions"));
+
+        let on_schema = prompts::build_response_schema_with_options(TaskMode::Strict, true);
+        assert!(on_schema["properties"]["vocab_suggestions"].is_object());
     }
 }

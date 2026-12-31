@@ -6,10 +6,12 @@ use serde_json::{json, Value};
 
 use crate::diff::compute_word_diff;
 use crate::markup::{resolve_markup, verify_markup_integrity};
-use crate::prompts::{build_response_schema, build_system_instruction};
+use crate::prompts::{
+    build_response_schema_with_options, build_system_instruction_with_options,
+};
 use crate::types::{
     CorrectionItem, ProcessRequest, ProcessResponse, ProviderAttempt, ProviderId, ProviderOrder,
-    ReformulationItem, StyleFigureItem, ThinkingLevel,
+    ReformulationItem, StyleFigureItem, ThinkingLevel, VocabSuggestionItem,
 };
 use crate::PlumeError;
 
@@ -86,6 +88,8 @@ struct ModelPayload {
     reformulations: Vec<ReformulationItem>,
     #[serde(default)]
     style_figures: Vec<StyleFigureItem>,
+    #[serde(default)]
+    vocab_suggestions: Vec<VocabSuggestionItem>,
 }
 
 /// Ordre dédié à « Mot oublié » : Gemini d'abord (culture littéraire & offre gratuite),
@@ -202,13 +206,15 @@ impl GeminiClient {
         let thinking_level = req.thinking_level.unwrap_or(self.default_thinking_level);
 
         let effective_markup = resolve_markup(&req.text, req.markup);
-        let system_instruction = build_system_instruction(
+        let system_instruction = build_system_instruction_with_options(
             req.mode,
             effective_markup,
             req.preserve_markup,
             &req.tones,
+            req.vocab_suggestions,
         );
-        let response_schema = build_response_schema(req.mode);
+        let response_schema =
+            build_response_schema_with_options(req.mode, req.vocab_suggestions);
 
         let user_prompt = format!(
             "Texte à traiter :\n<<<\n{}\n>>>",
@@ -254,11 +260,11 @@ impl GeminiClient {
             )
             .await?;
 
-        let (result_text, changes, reformulations, style_figures) = match chain_out {
+        let (result_text, changes, reformulations, style_figures, vocab_suggestions) = match chain_out {
             ChainOutput::LanguageTool {
                 result_text,
                 changes,
-            } => (result_text, changes, Vec::new(), Vec::new()),
+            } => (result_text, changes, Vec::new(), Vec::new(), Vec::new()),
             ChainOutput::JsonText(model_text) => {
                 let mut payload = parse_model_payload(&model_text)?;
                 if effective_markup != crate::types::MarkupFormat::Html {
@@ -282,13 +288,24 @@ impl GeminiClient {
                         sf.effect = crate::lexicon::decode_html_entities(&sf.effect);
                         sf.heaviness_note = crate::lexicon::decode_html_entities(&sf.heaviness_note);
                     }
+                    for vs in &mut payload.vocab_suggestions {
+                        vs.original = crate::lexicon::decode_html_entities(&vs.original);
+                        vs.suggestion = crate::lexicon::decode_html_entities(&vs.suggestion);
+                        vs.reason = crate::lexicon::decode_html_entities(&vs.reason);
+                    }
                 }
                 let result_text = if payload.result_text.is_empty() {
                     req.text.clone()
                 } else {
                     payload.result_text
                 };
-                (result_text, payload.changes, payload.reformulations, payload.style_figures)
+                (
+                    result_text,
+                    payload.changes,
+                    payload.reformulations,
+                    payload.style_figures,
+                    payload.vocab_suggestions,
+                )
             }
         };
 
@@ -311,6 +328,7 @@ impl GeminiClient {
             changes,
             reformulations,
             style_figures,
+            vocab_suggestions,
             diff,
             warnings,
             provider: provider_label,

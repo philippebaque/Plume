@@ -181,6 +181,9 @@ pub struct ProcessRequest {
     /// Force l'utilisation exclusive d'un seul moteur/LLM (aucun basculement si renseigné).
     #[serde(default)]
     pub forced_provider: Option<ProviderId>,
+    /// Active les suggestions subtiles d'enrichissement lexical (opt-in, désactivé par défaut).
+    #[serde(default)]
+    pub vocab_suggestions: bool,
 }
 
 fn default_true() -> bool {
@@ -235,6 +238,18 @@ pub struct StyleFigureItem {
     pub heaviness_note: String,
 }
 
+/// Suggestion subtile d'enrichissement lexical (en marge, sans modifier le texte).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VocabSuggestionItem {
+    /// Expression banale ou imprécise repérée dans le texte.
+    pub original: String,
+    /// Mot plus juste, littéraire ou oublié proposé (ex. "morigéner", "atermoyer").
+    pub suggestion: String,
+    /// Courte explication de nuance (≤ 12 mots).
+    #[serde(default)]
+    pub reason: String,
+}
+
 /// Résultat structuré retourné par Plume.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProcessResponse {
@@ -250,6 +265,9 @@ pub struct ProcessResponse {
     /// Figures de style détectées (en mode `StyleCheck`).
     #[serde(default)]
     pub style_figures: Vec<StyleFigureItem>,
+    /// Suggestions subtiles d'enrichissement lexical (si demandées).
+    #[serde(default)]
+    pub vocab_suggestions: Vec<VocabSuggestionItem>,
     /// Diff mot-à-mot entre `original_text` et `result_text`.
     pub diff: Vec<DiffSegment>,
     /// Avertissements non bloquants (ex. balise potentiellement modifiée).

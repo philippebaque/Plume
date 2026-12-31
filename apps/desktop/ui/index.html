@@ -47,6 +47,12 @@
 
       <div class="topbar-actions">
         <span id="shortcut-hint" class="shortcut-badge" title="Raccourci global pour capturer le texte sélectionné">⌘⇧E</span>
+        <button id="btn-notebook" class="icon-btn" aria-label="Carnet de fautes récurrentes" title="Carnet de fautes récurrentes">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+          </svg>
+        </button>
         <button id="btn-help" class="icon-btn" aria-label="Ouvrir l'aide et À propos" title="Aide &amp; À propos (F1)">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="10"/>
@@ -107,6 +113,7 @@
       <button id="rail-forgotten" class="lex-rail-btn lex-color-forgotten" type="button" title="Découvrir un mot oublié de la langue française (Gemini en priorité pour économiser les jetons Mistral)">
         <span class="lex-rail-dot" aria-hidden="true"></span>
         <span>Mot oublié</span>
+        <span id="wotd-badge" class="wotd-badge hidden" title="Mot du jour disponible">Jour</span>
       </button>
     </nav>
 
@@ -125,6 +132,10 @@
         <label class="toggle-chip" for="chk-preserve-markup" title="Ne touche pas aux balises/commandes, corrige uniquement le texte visible.">
           <input id="chk-preserve-markup" type="checkbox" checked />
           <span>Préserver le balisage</span>
+        </label>
+        <label id="vocab-toggle-wrap" class="toggle-chip" for="chk-vocab-suggestions" title="Optionnel : propose jusqu’à 2 mots plus précis ou littéraires en marge sans modifier le texte.">
+          <input id="chk-vocab-suggestions" type="checkbox" />
+          <span>Suggestions vocabulaire</span>
         </label>
         <select id="select-markup" class="compact-select" aria-label="Format de balisage">
           <option value="auto">Auto</option>
@@ -228,6 +239,7 @@
               </p>
             </div>
             <div id="style-figures-bar" class="style-figures-bar hidden" aria-label="Figures de style détectées"></div>
+            <div id="vocab-suggestions-bar" class="vocab-suggestions-bar hidden" aria-label="Suggestions d’enrichissement lexical"></div>
             <div id="output-text" class="result-prose hidden" contenteditable="false"></div>
           </div>
 
@@ -803,6 +815,23 @@
       </div>
 
       <div id="forgotten-body" class="fw-body"></div>
+    </section>
+  </div>
+
+  <!-- Pop-up Carnet de fautes récurrentes -->
+  <div id="notebook-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="notebook-title">
+    <section class="notebook-modal">
+      <div class="modal-head">
+        <div>
+          <h2 id="notebook-title" class="modal-title">Carnet de fautes récurrentes</h2>
+          <p class="modal-sub">Mémorisé localement sur votre appareil pour suivre vos automatismes à surveiller.</p>
+        </div>
+        <div class="modal-head-actions">
+          <button id="btn-reset-notebook" type="button" class="ghost-btn" title="Effacer l’historique local">Réinitialiser</button>
+          <button id="btn-close-notebook" class="icon-btn" type="button" aria-label="Fermer le carnet">✕</button>
+        </div>
+      </div>
+      <div id="notebook-body" class="notebook-body"></div>
     </section>
   </div>
 

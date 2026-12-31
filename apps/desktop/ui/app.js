@@ -201,8 +201,16 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     resultStats: document.getElementById("result-stats"),
     outputEmpty: document.getElementById("output-empty"),
     styleFiguresBar: document.getElementById("style-figures-bar"),
+    vocabSuggestionsBar: document.getElementById("vocab-suggestions-bar"),
     outputText: document.getElementById("output-text"),
     diffView: document.getElementById("diff-view"),
+    chkVocabSuggestions: document.getElementById("chk-vocab-suggestions"),
+    btnNotebook: document.getElementById("btn-notebook"),
+    notebookBackdrop: document.getElementById("notebook-backdrop"),
+    notebookBody: document.getElementById("notebook-body"),
+    btnCloseNotebook: document.getElementById("btn-close-notebook"),
+    btnResetNotebook: document.getElementById("btn-reset-notebook"),
+    wotdBadge: document.getElementById("wotd-badge"),
     changesList: document.getElementById("changes-list"),
     reformsList: document.getElementById("reforms-list"),
     changesCount: document.getElementById("changes-count"),
@@ -872,15 +880,66 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       el.outputText.textContent = resp.result_text;
     }
 
-    // Diff
+    // Diff avec infobulles (« Pourquoi cette correction ? »)
+    const changes = resp.changes || [];
+    const findDiffReason = (seg) => {
+      const token = String(seg.text || "").trim().toLowerCase();
+      if (!token) return null;
+      return changes.find((c) => {
+        const orig = String(c.original || "").trim().toLowerCase();
+        const corr = String(c.corrected || "").trim().toLowerCase();
+        if (seg.kind === "delete") {
+          return orig && (orig === token || orig.includes(token) || token.includes(orig));
+        }
+        return corr && (corr === token || corr.includes(token) || token.includes(corr));
+      });
+    };
+
     el.diffView.innerHTML = (resp.diff || [])
       .map((seg) => {
         const txt = escapeHtml(seg.text);
-        if (seg.kind === "delete") return `<span class="diff-del">${txt}</span>`;
-        if (seg.kind === "insert") return `<span class="diff-ins">${txt}</span>`;
+        if (seg.kind === "delete" || seg.kind === "insert") {
+          const match = findDiffReason(seg);
+          const cls = seg.kind === "delete" ? "diff-del" : "diff-ins";
+          if (match && match.reason) {
+            const catLabel = CATEGORY_LABELS[match.category] || match.category || "Correction";
+            const tip = `${catLabel} : ${match.reason}`;
+            return `<span class="${cls}" data-reason="1" title="${escapeHtml(tip)}">${txt}</span>`;
+          }
+          return `<span class="${cls}">${txt}</span>`;
+        }
         return txt;
       })
       .join("");
+
+    // Suggestions subtiles de vocabulaire (en marge, opt-in)
+    const vocabList = Array.isArray(resp.vocab_suggestions) ? resp.vocab_suggestions : [];
+    if (el.vocabSuggestionsBar) {
+      if (vocabList.length > 0 && resp.mode !== "reformulate") {
+        el.vocabSuggestionsBar.innerHTML =
+          `<span class="vocab-suggestions-label">Suggestions de vocabulaire :</span>` +
+          vocabList
+            .map(
+              (v) =>
+                `<div class="vocab-suggestion-row">` +
+                `<span>Et si vous utilisiez</span> ` +
+                `<span class="vocab-suggestion-word">${escapeHtml(v.suggestion)}</span> ` +
+                `<span>à la place de « ${escapeHtml(v.original)} » ?</span>` +
+                (v.reason ? ` <span class="vocab-suggestion-reason">— ${escapeHtml(v.reason)}</span>` : "") +
+                `</div>`
+            )
+            .join("");
+        el.vocabSuggestionsBar.classList.remove("hidden");
+      } else {
+        el.vocabSuggestionsBar.classList.add("hidden");
+        el.vocabSuggestionsBar.innerHTML = "";
+      }
+    }
+
+    // Carnet local de fautes récurrentes
+    if (resp.mode !== "reformulate" && changes.length > 0) {
+      recordMistakeNotebook(changes);
+    }
 
     // Detected figures of style (Style & lourdeurs)
     if (el.styleFiguresBar) {
@@ -907,7 +966,6 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     }
 
     // Changes & detected figures
-    const changes = resp.changes || [];
     el.changesCount.textContent = String(changes.length + styleFigures.length);
     if (changes.length === 0 && styleFigures.length === 0) {
       el.changesList.innerHTML =
@@ -1272,6 +1330,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         tones: selectedTones(),
         model: activeModel,
         forced_provider: forcedProvider || null,
+        vocab_suggestions: Boolean(el.chkVocabSuggestions && el.chkVocabSuggestions.checked),
       };
       if (isTauri) {
         const resp = await invoke("process_text", { request });
@@ -2252,6 +2311,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       closeLexicon();
       closeFigures();
       closeForgotten();
+      closeNotebook();
       return;
     }
     if (e.key === "F1") {
@@ -3627,6 +3687,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     closeHelp();
     closeLexicon();
     closeFigures();
+    closeNotebook();
+    markWordOfTheDaySeen();
     fwEl.backdrop.classList.remove("hidden");
     fwEl.backdrop.setAttribute("aria-hidden", "false");
     if (fwEl.railBtn) fwEl.railBtn.classList.add("active");
@@ -3655,6 +3717,187 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       if (e.target === fwEl.backdrop) closeForgotten();
     });
   }
+
+  // =========================================================================
+  // Pédagogie : Carnet de fautes récurrentes + Badge « Mot du jour »
+  // =========================================================================
+  const NOTEBOOK_KEY = "plume-mistake-notebook";
+  const WOTD_DATE_KEY = "plume-wotd-date";
+
+  function todayIsoDate() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function initWordOfTheDay() {
+    if (!el.wotdBadge) return;
+    try {
+      const seen = localStorage.getItem(WOTD_DATE_KEY);
+      if (seen !== todayIsoDate()) {
+        el.wotdBadge.classList.remove("hidden");
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function markWordOfTheDaySeen() {
+    if (el.wotdBadge) {
+      el.wotdBadge.classList.add("hidden");
+    }
+    try {
+      localStorage.setItem(WOTD_DATE_KEY, todayIsoDate());
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function loadMistakeNotebook() {
+    try {
+      const raw = localStorage.getItem(NOTEBOOK_KEY);
+      if (!raw) return { items: {} };
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed.items === "object" ? parsed : { items: {} };
+    } catch {
+      return { items: {} };
+    }
+  }
+
+  function saveMistakeNotebook(data) {
+    try {
+      localStorage.setItem(NOTEBOOK_KEY, JSON.stringify(data));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function recordMistakeNotebook(changes) {
+    if (!Array.isArray(changes) || changes.length === 0) return;
+    const data = loadMistakeNotebook();
+    for (const c of changes) {
+      const orig = String(c.original || "").trim();
+      const corr = String(c.corrected || "").trim();
+      if (!orig || !corr || orig === corr) continue;
+      const cat = String(c.category || "autre");
+      const key = `${cat}::${orig.toLowerCase()}->${corr.toLowerCase()}`;
+      const existing = data.items[key];
+      if (existing) {
+        existing.count += 1;
+        existing.lastSeen = todayIsoDate();
+        if (c.reason) existing.reason = c.reason;
+      } else {
+        data.items[key] = {
+          category: cat,
+          original: orig,
+          corrected: corr,
+          reason: c.reason || "",
+          count: 1,
+          lastSeen: todayIsoDate(),
+        };
+      }
+    }
+    // Conserve les 60 entrées les plus fréquentes pour éviter toute croissance infinie
+    const sorted = Object.entries(data.items)
+      .sort((a, b) => b[1].count - a[1].count)
+      .slice(0, 60);
+    data.items = Object.fromEntries(sorted);
+    saveMistakeNotebook(data);
+  }
+
+  function renderNotebook() {
+    if (!el.notebookBody) return;
+    const data = loadMistakeNotebook();
+    const entries = Object.values(data.items || {}).sort((a, b) => b.count - a.count);
+    if (entries.length === 0) {
+      el.notebookBody.innerHTML =
+        '<div class="empty-state"><p class="empty-title">Aucune faute enregistrée pour l’instant</p><p class="empty-desc">Vos corrections récurrentes (ces/ses, accords, ponctuation…) apparaîtront ici automatiquement.</p></div>';
+      return;
+    }
+
+    const catTotals = {};
+    for (const it of entries) {
+      catTotals[it.category] = (catTotals[it.category] || 0) + it.count;
+    }
+    const topCats = Object.entries(catTotals)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+
+    const topItems = entries.slice(0, 8);
+    el.notebookBody.innerHTML = `
+      <div class="notebook-section-title">Catégories les plus fréquentes</div>
+      <div class="notebook-list">
+        ${topCats
+          .map(
+            ([cat, count]) => `
+            <div class="notebook-item">
+              <div class="notebook-item-main">
+                <span class="notebook-item-diff">${escapeHtml(CATEGORY_LABELS[cat] || cat)}</span>
+              </div>
+              <span class="notebook-count">${count}×</span>
+            </div>`
+          )
+          .join("")}
+      </div>
+      <div class="notebook-section-title">Erreurs récurrentes mémorisées</div>
+      <div class="notebook-list">
+        ${topItems
+          .map(
+            (it) => `
+            <div class="notebook-item">
+              <div class="notebook-item-main">
+                <span class="notebook-item-diff">${escapeHtml(it.original)} → ${escapeHtml(it.corrected)}</span>
+                ${it.reason ? `<span class="notebook-item-reason">${escapeHtml(it.reason)}</span>` : ""}
+              </div>
+              <span class="notebook-count">${it.count}×</span>
+            </div>`
+          )
+          .join("")}
+      </div>
+    `;
+  }
+
+  function openNotebook() {
+    if (isSettingsOpen() && settingsDirty) {
+      requestCloseSettings(() => openNotebook());
+      return;
+    }
+    forceCloseSettings();
+    closeHelp();
+    closeLexicon();
+    closeFigures();
+    closeForgotten();
+    renderNotebook();
+    if (el.notebookBackdrop) {
+      el.notebookBackdrop.classList.remove("hidden");
+      el.notebookBackdrop.setAttribute("aria-hidden", "false");
+    }
+  }
+
+  function closeNotebook() {
+    if (!el.notebookBackdrop) return;
+    el.notebookBackdrop.classList.add("hidden");
+    el.notebookBackdrop.setAttribute("aria-hidden", "true");
+  }
+
+  if (el.btnNotebook) el.btnNotebook.addEventListener("click", openNotebook);
+  if (el.btnCloseNotebook) el.btnCloseNotebook.addEventListener("click", closeNotebook);
+  if (el.btnResetNotebook) {
+    el.btnResetNotebook.addEventListener("click", () => {
+      saveMistakeNotebook({ items: {} });
+      renderNotebook();
+      showToast("Carnet réinitialisé");
+    });
+  }
+  if (el.notebookBackdrop) {
+    el.notebookBackdrop.addEventListener("click", (e) => {
+      if (e.target === el.notebookBackdrop) closeNotebook();
+    });
+  }
+
+  initWordOfTheDay();
 
   // =========================================================================
   // Guide hors-ligne « Figures de style » (14 figures, 4 familles, sources)
