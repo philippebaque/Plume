@@ -11,10 +11,11 @@ use std::sync::{Arc, RwLock};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use plume_core::serve_bridge;
 use plume_core::{
-    app_info, check_for_updates, load_config, process_local_typography, save_config,
-    AppInfo, FallbackConfig, ForgottenWordRequest, ForgottenWordResponse, GeminiClient,
-    LexiconRequest, LexiconResponse, MarkupFormat, PlumeConfig, ProcessRequest, ProcessResponse,
-    ProviderId, ProviderOrder, ThinkingLevel, UpdateInfo,
+    app_info, check_for_updates, download_installer_to_downloads, load_config,
+    process_local_typography, save_config, AppInfo, FallbackConfig, ForgottenWordRequest,
+    ForgottenWordResponse, GeminiClient, LexiconRequest, LexiconResponse, MarkupFormat,
+    PlumeConfig, ProcessRequest, ProcessResponse, ProviderId, ProviderOrder, ThinkingLevel,
+    UpdateInfo,
 };
 use serde::Serialize;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -523,9 +524,26 @@ async fn check_update() -> Result<UpdateInfo, String> {
 }
 
 #[tauri::command]
-fn download_update_and_quit(app: AppHandle, url: String) -> Result<(), String> {
+async fn download_update_and_quit(app: AppHandle, url: String) -> Result<(), String> {
     if !url.starts_with("https://") {
         return Err("URL de mise à jour invalide (HTTPS requis).".to_string());
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let lower = url.to_ascii_lowercase();
+        let is_binary_asset = [".dmg", ".msi", ".exe", ".deb", ".appimage", ".zip"]
+            .iter()
+            .any(|ext| lower.ends_with(ext));
+        if is_binary_asset {
+            let local_path = download_installer_to_downloads(&url)
+                .await
+                .map_err(|e| e.to_string())?;
+            app.opener()
+                .open_path(local_path.to_string_lossy().as_ref(), None::<&str>)
+                .map_err(|e| format!("Fichier téléchargé mais ouverture impossible : {e}"))?;
+            app.exit(0);
+            return Ok(());
+        }
     }
     app.opener()
         .open_url(&url, None::<&str>)

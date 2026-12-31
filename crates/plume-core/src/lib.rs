@@ -57,8 +57,8 @@ pub use spellcheck::check_local_spellcheck;
 pub use typography::{apply_french_typography, NARROW_NBSP, NBSP};
 pub use types::*;
 pub use updater::{
-    app_info, check_for_updates, is_newer_version, parse_semver, APP_AUTHOR, APP_NAME,
-    APP_RELEASE_DATE, APP_VERSION, GITHUB_RELEASES_URL, GITHUB_REPO_URL,
+    app_info, check_for_updates, download_installer_to_downloads, is_newer_version, parse_semver,
+    APP_AUTHOR, APP_NAME, APP_RELEASE_DATE, APP_VERSION, GITHUB_RELEASES_URL, GITHUB_REPO_URL,
 };
 
 #[derive(Debug, Error)]

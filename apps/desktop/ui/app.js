@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.9.3",
+    version: "0.9.4",
     release_date: "2026-12-31",
     author: "Philippe BAQUÉ - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -1665,9 +1665,14 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   async function triggerDownloadAndQuit() {
     const url = pendingUpdateUrl || "https://github.com/philippebaque/Plume/releases";
     if (isTauri) {
+      if (el.btnDownloadUpdate) el.btnDownloadUpdate.disabled = true;
+      if (el.btnHelpDownloadUpdate) el.btnHelpDownloadUpdate.disabled = true;
+      showToast("Téléchargement de la mise à jour en cours…");
       try {
         await invoke("download_update_and_quit", { url });
       } catch (err) {
+        if (el.btnDownloadUpdate) el.btnDownloadUpdate.disabled = false;
+        if (el.btnHelpDownloadUpdate) el.btnHelpDownloadUpdate.disabled = false;
         showError(String(err));
       }
     } else {

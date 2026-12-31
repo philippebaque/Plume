@@ -66,6 +66,7 @@ fn pick_asset_for_platform(assets: &[GithubAsset], os: &str) -> Option<String> {
     let preferred_exts: &[&str] = match os {
         "macos" => &[".dmg", ".app.tar.gz", ".zip"],
         "windows" => &[".msi", ".exe", ".zip"],
+        "android" => &[".apk", ".zip"],
         _ => &[".deb", ".AppImage", ".zip"],
     };
 
@@ -155,4 +156,58 @@ pub async fn check_for_updates() -> Result<UpdateInfo, PlumeError> {
         update_available,
         message,
     })
+}
+
+/// Télécharge l'installeur depuis GitHub Releases dans le dossier Téléchargements et retourne son chemin local.
+pub async fn download_installer_to_downloads(url: &str) -> Result<std::path::PathBuf, PlumeError> {
+    if !url.starts_with("https://") {
+        return Err(PlumeError::Network("URL de mise à jour invalide (HTTPS requis).".to_string()));
+    }
+    let raw_name = url
+        .split('?')
+        .next()
+        .unwrap_or(url)
+        .rsplit('/')
+        .next()
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Plume-update");
+    let safe_name: String = raw_name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' })
+        .collect();
+    let filename = if safe_name.is_empty() {
+        "Plume-update".to_string()
+    } else {
+        safe_name
+    };
+
+    let client = Client::builder()
+        .timeout(Duration::from_secs(120))
+        .user_agent(format!("Plume/{APP_VERSION} ({GITHUB_REPO_URL})"))
+        .build()
+        .map_err(|e| PlumeError::Network(e.to_string()))?;
+
+    let resp = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| PlumeError::Network(format!("Échec du téléchargement : {e}")))?;
+
+    if !resp.status().is_success() {
+        return Err(PlumeError::Network(format!(
+            "Téléchargement impossible (HTTP {})",
+            resp.status()
+        )));
+    }
+
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|e| PlumeError::Network(format!("Lecture du fichier téléchargé impossible : {e}")))?;
+
+    let dir = dirs::download_dir().unwrap_or_else(std::env::temp_dir);
+    std::fs::create_dir_all(&dir).map_err(|e| PlumeError::Config(e.to_string()))?;
+    let dest = dir.join(filename);
+    std::fs::write(&dest, &bytes).map_err(|e| PlumeError::Config(e.to_string()))?;
+    Ok(dest)
 }
