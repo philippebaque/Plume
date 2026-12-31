@@ -495,6 +495,14 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     if (isHidden) {
       renderEnginePickerMenu();
       el.enginePickerMenu.classList.remove("hidden");
+      const rect = el.btnEnginePicker.getBoundingClientRect();
+      if (rect.right < 330) {
+        el.enginePickerMenu.style.left = "0";
+        el.enginePickerMenu.style.right = "auto";
+      } else {
+        el.enginePickerMenu.style.left = "auto";
+        el.enginePickerMenu.style.right = "0";
+      }
       el.btnEnginePicker.setAttribute("aria-expanded", "true");
     } else {
       closeEnginePicker();
@@ -588,8 +596,9 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
 
   function applyAppInfo(info) {
     appInfo = info;
+    const year = String(info.release_date || "2026").slice(0, 4);
     el.footerVersion.textContent = `${info.name} v${info.version} · ${info.release_date}`;
-    el.footerAuthor.textContent = info.author;
+    el.footerAuthor.textContent = `${info.author} · © ${year}`;
     el.aboutVersion.textContent = `v${info.version}`;
     el.aboutDate.textContent = info.release_date;
     el.aboutAuthor.textContent = info.author;
@@ -2293,7 +2302,6 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   });
 
   el.btnFooterUpdates.addEventListener("click", () => {
-    openHelp();
     performUpdateCheck(true);
   });
   if (el.btnExportConfig) {

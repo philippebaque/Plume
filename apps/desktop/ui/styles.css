@@ -350,8 +350,10 @@ body.is-web-mode #shortcut-hint {
   top: calc(100% + 6px);
   right: 0;
   z-index: 60;
-  min-width: 295px;
-  max-width: 340px;
+  min-width: 280px;
+  max-width: min(340px, calc(100vw - 24px));
+  max-height: 62vh;
+  overflow-y: auto;
   background: var(--paper-card);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -1449,6 +1451,11 @@ body.is-web-mode #shortcut-hint {
   --lex-border: #DACBEF;
   --lex-fg: #603E91;
 }
+.lex-color-figures {
+  --lex-bg: #EEF0F3;
+  --lex-border: #D2D6DC;
+  --lex-fg: #3C424B;
+}
 .lex-color-forgotten {
   --lex-bg: #FBEBF1;
   --lex-border: #EBC6D4;
@@ -1479,6 +1486,11 @@ body.is-web-mode #shortcut-hint {
   --lex-bg: #2A2038;
   --lex-border: #46355E;
   --lex-fg: #C3A4EF;
+}
+[data-theme="dark"] .lex-color-figures {
+  --lex-bg: #252A31;
+  --lex-border: #3B424D;
+  --lex-fg: #C4CBD4;
 }
 [data-theme="dark"] .lex-color-forgotten {
   --lex-bg: #3A1F2B;
