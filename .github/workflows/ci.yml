@@ -105,9 +105,63 @@ jobs:
             target/${{ matrix.target }}/release/bundle/deb/*.deb
             target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
 
+  build-android:
+    name: Build Tauri Android (APK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android NDK & Build-Tools
+        run: sdkmanager --install "ndk;27.0.12077973" "platforms;android-35" "build-tools;35.0.0"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install prebuilt Tauri CLI
+        run: npm install -g @tauri-apps/cli@2
+      - name: Init & Build Android APK
+        working-directory: apps/desktop/src-tauri
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+        run: |
+          tauri android init --ci
+          tauri android build --apk --target aarch64
+      - name: Sign & package APK
+        run: |
+          VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')
+          RAW_APK=$(find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          if [ -z "$RAW_APK" ]; then
+            echo "Aucun APK généré !"
+            exit 1
+          fi
+          OUT_APK="Plume_${VERSION}_android.apk"
+          keytool -genkeypair -v -keystore /tmp/plume-release.keystore -alias plume \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass plume2026 -keypass plume2026 \
+            -dname "CN=Plume,O=Philippe BAQUE,C=FR"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f 4 "$RAW_APK" "/tmp/aligned.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks /tmp/plume-release.keystore --ks-pass pass:plume2026 --key-pass pass:plume2026 \
+            --out "$OUT_APK" "/tmp/aligned.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plume-android-apk
+          if-no-files-found: error
+          path: Plume_*_android.apk
+
   publish-release:
     name: Publier la Release GitHub
-    needs: [test-core-and-extension, build-desktop]
+    needs: [test-core-and-extension, build-desktop, build-android]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     steps:
@@ -125,7 +179,7 @@ jobs:
         run: |
           VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')
           TAG="v${VERSION}"
-          mapfile -t ASSETS < <(find release-assets -type f \( -name "*.dmg" -o -name "*.msi" -o -name "*.exe" -o -name "*.deb" -o -name "*.AppImage" -o -name "*.zip" \) | sort)
+          mapfile -t ASSETS < <(find release-assets -type f \( -name "*.dmg" -o -name "*.msi" -o -name "*.exe" -o -name "*.deb" -o -name "*.AppImage" -o -name "*.apk" -o -name "*.zip" \) | sort)
           if [ "${#ASSETS[@]}" -eq 0 ]; then
             echo "Aucun asset trouvé à publier !"
             exit 1
@@ -138,6 +192,7 @@ jobs:
             "- **macOS (Universel : Apple Silicon ARM + Intel x64)** : fichier \`.dmg\`" \
             "- **Windows (x64)** : installateur \`.msi\` ou \`.exe\`" \
             "- **Linux (Debian 12/13, Ubuntu 22.04/24.04, Zorin OS 17/18 — x64)** : paquet \`.deb\` (recommandé : \`sudo apt install ./Plume_*.deb\`) ou \`.AppImage\` portable" \
+            "- **Android (APK)** : fichier \`Plume_*_android.apk\` (autorisez l'installation d'applications inconnues)" \
             "- **Chrome / Vivaldi** : archive \`plume-chrome-extension.zip\` (à décompresser et charger dans \`chrome://extensions\` ou \`vivaldi://extensions\`)" \
             "- **Web (Docker BYOK)** : \`docker compose up -d --build\` (voir README)" \
             "" \

@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Plume — Correcteur &amp; reformulation française</title>
   <meta name="description" content="Application de bureau Plume (Rust &amp; Tauri) pour corriger l'orthographe, la grammaire, la typographie française et reformuler vos textes avec Gemini." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='7' fill='%23FAF7F2' stroke='%23E3DCD0'/%3E%3Cg transform='translate(16 15.5) rotate(45)'%3E%3Cpath d='M-.5 8.5L-2.2 4.5-5.1.5-3.6-4.2H3.6L5.1.5 2.2 4.5.5 8.5Z' fill='%231C2229'/%3E%3Cpath d='M-3.8-5.1L-4.2-8.7H4.2L3.8-5.1Z' fill='%231C2229'/%3E%3Crect x='-.45' y='.4' width='.9' height='8.2' fill='%23FAF7F2'/%3E%3Ccircle cx='0' cy='0' r='1.45' fill='%23FAF7F2'/%3E%3Ccircle cx='0' cy='9.2' r='1.75' fill='%23C44D34'/%3E%3C/g%3E%3C/svg%3E" />
@@ -607,11 +607,20 @@
           <p>
             Grammalecte est un correcteur français libre (GPLv3) sans API cloud publique : il s’exécute <strong>100 % sur votre ordinateur</strong>.
           </p>
+          <p><strong>Limites à connaître :</strong></p>
+          <ul class="help-list">
+            <li>Grammalecte gère uniquement <strong>Correction stricte</strong> et <strong>Style &amp; lourdeurs</strong> (règles grammaticales et orthographiques).</li>
+            <li>Il ne gère pas <strong>Reformuler</strong>, les outils de langue (<em>Dictionnaire</em>, <em>Conjugaison</em>, etc.), <strong>Mot oublié</strong> ni la détection des <strong>Figures de style</strong>.</li>
+          </ul>
+          <p><strong>Comment le rendre vraiment actif sur votre machine :</strong></p>
           <ol class="help-list">
-            <li>Téléchargez l’archive CLI/serveur depuis <a href="https://grammalecte.net/" class="inline-link" data-external-url="https://grammalecte.net/">grammalecte.net</a> (nécessite Python 3).</li>
-            <li>Lancez <code>python3 grammalecte-server.py</code> (écoute sur <code>http://127.0.0.1:8080/gc_text/fr</code>) — ou ajoutez simplement <code>grammalecte-cli</code> à votre <code>PATH</code> (Plume le détecte automatiquement sur desktop).</li>
-            <li>Choisissez le préréglage <strong>Local d’abord</strong> pour corriger en quelques millisecondes avant de solliciter un LLM, ou laissez Grammalecte en secours hors connexion.</li>
+            <li>Téléchargez la version CLI / serveur (Python 3 requis) sur <a href="https://grammalecte.net/" class="inline-link" data-external-url="https://grammalecte.net/">grammalecte.net</a>.</li>
+            <li>Lancez le serveur local (méthode la plus rapide et la plus fiable sur macOS, quelques millisecondes par texte) : <code>python3 grammalecte-server.py</code> (écoute sur <code>http://127.0.0.1:8080/gc_text/fr</code>, configurable dans <strong>Réglages → 4. Grammalecte</strong>), ou utilisez <code>grammalecte-cli</code> (détecté dans <code>PATH</code>, <code>/opt/homebrew/bin</code>, <code>/usr/local/bin</code> et <code>~/.local/bin</code>) puis cliquez sur <strong>Tester Grammalecte</strong>.</li>
+            <li>Choisissez le préréglage <strong>Local d’abord</strong> pour filtrer en quelques millisecondes avant de solliciter un LLM, ou laissez Grammalecte en secours hors connexion.</li>
           </ol>
+          <p>
+            <strong>Si vous ne voulez rien installer à côté :</strong> décochez simplement <strong>« Activer Grammalecte »</strong> dans <strong>Réglages → 4. Grammalecte</strong> : le message d’avertissement disparaîtra et Plume utilisera directement votre chaîne active (dont l’<strong>Orthographe locale</strong> intégrée en Rust).
+          </p>
         </section>
 
         <section class="help-section">
@@ -630,6 +639,15 @@
             Dans Chrome, chargez le dossier <code>apps/extension/</code> via <code>chrome://extensions</code> (mode développeur).
             Sélectionnez un texte puis cliquez sur la pastille <strong>Plume</strong>, faites un clic droit ou appuyez sur <code>Alt+Shift+P</code>.
           </p>
+        </section>
+
+        <section class="help-section">
+          <h3>Version Android (.apk)</h3>
+          <ol class="help-list">
+            <li>Téléchargez le fichier <code>Plume_…_android.apk</code> depuis la page <a href="https://github.com/philippebaque/Plume/releases" class="inline-link" data-external-url="https://github.com/philippebaque/Plume/releases">GitHub Releases</a> sur votre smartphone.</li>
+            <li>Ouvrez le fichier APK : si Android le demande, autorisez <strong>« Installer des applications inconnues »</strong> pour votre navigateur ou gestionnaire de fichiers.</li>
+            <li>Une fois installée, utilisez l’interface adaptée au tactile (ou l’<strong>Orthographe locale</strong> intégrée sans connexion). Les raccourcis clavier globaux et Grammalecte CLI restent réservés à la version ordinateur.</li>
+          </ol>
         </section>
 
         <section class="help-section about-card">

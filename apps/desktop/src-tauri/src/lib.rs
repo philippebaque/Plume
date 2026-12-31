@@ -1,21 +1,29 @@
 #[cfg(target_os = "macos")]
 mod macos_services;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod selection;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod tray;
 
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use plume_core::serve_bridge;
 use plume_core::{
-    app_info, check_for_updates, load_config, process_local_typography, save_config, serve_bridge,
+    app_info, check_for_updates, load_config, process_local_typography, save_config,
     AppInfo, FallbackConfig, ForgottenWordRequest, ForgottenWordResponse, GeminiClient,
     LexiconRequest, LexiconResponse, MarkupFormat, PlumeConfig, ProcessRequest, ProcessResponse,
     ProviderId, ProviderOrder, ThinkingLevel, UpdateInfo,
 };
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use tauri::WindowEvent;
+use tauri::{AppHandle, Emitter, Manager, State};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as AutostartExt};
 use tauri_plugin_clipboard_manager::ClipboardExt;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 
@@ -127,6 +135,7 @@ fn build_client(cfg: &PlumeConfig) -> GeminiClient {
         .with_local_spell(cfg.local_spell_enabled)
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn register_all_shortcuts(app: &AppHandle, state: &AppState, cfg: &PlumeConfig) {
     let _ = app.global_shortcut().unregister_all();
     let mut map = state.shortcut_modes.write().expect("shortcut map lock");
@@ -161,7 +170,13 @@ fn get_app_info() -> AppInfo {
 #[tauri::command]
 fn get_config(app: AppHandle, state: State<'_, AppState>) -> ConfigSummary {
     let cfg = state.config.read().expect("config lock");
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let autostart_enabled = app.autolaunch().is_enabled().unwrap_or(cfg.launch_at_startup);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let autostart_enabled = {
+        let _ = &app;
+        false
+    };
     to_summary(&cfg, autostart_enabled)
 }
 
@@ -320,28 +335,37 @@ fn update_config(
         }
         if let Some(v) = launch_at_startup {
             cfg.launch_at_startup = v;
-            let autolaunch = app.autolaunch();
-            let res = if v {
-                autolaunch.enable()
-            } else {
-                autolaunch.disable()
-            };
-            if let Err(err) = res {
-                eprintln!("[Plume] Impossible de modifier le lancement au démarrage : {err}");
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            {
+                let autolaunch = app.autolaunch();
+                let res = if v {
+                    autolaunch.enable()
+                } else {
+                    autolaunch.disable()
+                };
+                if let Err(err) = res {
+                    eprintln!("[Plume] Impossible de modifier le lancement au démarrage : {err}");
+                }
             }
         }
         save_config(&cfg).map_err(|e| e.to_string())?;
         cfg.clone()
     };
 
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if shortcuts_changed {
         register_all_shortcuts(&app, &state, &updated_cfg);
     }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let _ = shortcuts_changed;
 
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let autostart_enabled = app
         .autolaunch()
         .is_enabled()
         .unwrap_or(updated_cfg.launch_at_startup);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let autostart_enabled = false;
     Ok(to_summary(&updated_cfg, autostart_enabled))
 }
 
@@ -484,11 +508,19 @@ async fn replace_selection_with_text(app: AppHandle, text: String) -> Result<(),
         .write_text(text)
         .map_err(|e| format!("Échec de copie dans le presse-papiers : {e}"))?;
 
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.hide();
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.hide();
+        }
+        return selection::simulate_paste().await;
     }
 
-    selection::simulate_paste().await
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = app;
+        Ok(())
+    }
 }
 
 #[tauri::command]
@@ -505,6 +537,7 @@ fn write_clipboard_text(app: AppHandle, text: String) -> Result<(), String> {
         .map_err(|e| format!("Impossible d'écrire dans le presse-papiers : {e}"))
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn handle_global_shortcut(app: AppHandle, mode: String) {
     tauri::async_runtime::spawn(async move {
         let _ = selection::simulate_copy().await;
@@ -529,36 +562,46 @@ pub fn run() {
     let bridge_port = initial_config.bridge_port;
     let auto_check_updates = initial_config.auto_check_updates;
 
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default()
         .manage(AppState {
             config: shared_config,
             shortcut_modes,
         })
-        .plugin(tauri_plugin_autostart::init(
-            MacosLauncher::LaunchAgent,
-            Some(vec!["--hidden"]),
-        ))
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_opener::init())
-        .plugin(
-            tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, shortcut, event| {
-                    if event.state == ShortcutState::Pressed {
-                        let key = shortcut.to_string().to_lowercase();
-                        let mode = app
-                            .state::<AppState>()
-                            .shortcut_modes
-                            .read()
-                            .expect("shortcut map lock")
-                            .get(&key)
-                            .cloned()
-                            .unwrap_or_else(|| "strict".to_string());
-                        handle_global_shortcut(app.clone(), mode);
-                    }
-                })
-                .build(),
-        )
+        .plugin(tauri_plugin_opener::init());
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        builder = builder
+            .plugin(tauri_plugin_autostart::init(
+                MacosLauncher::LaunchAgent,
+                Some(vec!["--hidden"]),
+            ))
+            .plugin(
+                tauri_plugin_global_shortcut::Builder::new()
+                    .with_handler(|app, shortcut, event| {
+                        if event.state == ShortcutState::Pressed {
+                            let key = shortcut.to_string().to_lowercase();
+                            let mode = app
+                                .state::<AppState>()
+                                .shortcut_modes
+                                .read()
+                                .expect("shortcut map lock")
+                                .get(&key)
+                                .cloned()
+                                .unwrap_or_else(|| "strict".to_string());
+                            handle_global_shortcut(app.clone(), mode);
+                        }
+                    })
+                    .build(),
+            );
+    }
+
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let _ = (&setup_cfg, &bridge_config, bridge_enabled, bridge_port);
+
+    builder
         .setup(move |app| {
             // Sur macOS, Plume apparaît dans le Dock tout en restant accessible depuis la barre des menus.
             #[cfg(target_os = "macos")]
@@ -567,25 +610,28 @@ pub fn run() {
                 macos_services::register(app.handle().clone());
             }
 
-            tray::setup_tray(app.handle())?;
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            {
+                tray::setup_tray(app.handle())?;
 
-            let state = app.state::<AppState>();
-            register_all_shortcuts(app.handle(), &state, &setup_cfg);
+                let state = app.state::<AppState>();
+                register_all_shortcuts(app.handle(), &state, &setup_cfg);
 
-            // Démarrage discret dans la barre des menus si lancé avec `--hidden`.
-            if std::env::args().any(|a| a == "--hidden") {
-                if let Some(win) = app.get_webview_window("main") {
-                    let _ = win.hide();
-                }
-            }
-
-            if bridge_enabled {
-                let cfg_clone = bridge_config.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(err) = serve_bridge(bridge_port, cfg_clone).await {
-                        eprintln!("[Plume] Pont HTTP local arrêté (127.0.0.1:{bridge_port}) : {err}");
+                // Démarrage discret dans la barre des menus si lancé avec `--hidden`.
+                if std::env::args().any(|a| a == "--hidden") {
+                    if let Some(win) = app.get_webview_window("main") {
+                        let _ = win.hide();
                     }
-                });
+                }
+
+                if bridge_enabled {
+                    let cfg_clone = bridge_config.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(err) = serve_bridge(bridge_port, cfg_clone).await {
+                            eprintln!("[Plume] Pont HTTP local arrêté (127.0.0.1:{bridge_port}) : {err}");
+                        }
+                    });
+                }
             }
 
             if auto_check_updates {
@@ -602,11 +648,14 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
             // Fermer la fenêtre la masque simplement dans le Dock / la barre des menus.
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();
             }
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            let _ = (window, event);
         })
         .invoke_handler(tauri::generate_handler![
             get_app_info,

@@ -195,6 +195,35 @@ Variables d'environnement utiles (`docker-compose.yml`) :
 - `PLUME_ALLOW_CUSTOM_LT_URL` : laissé à `0` par défaut (protection **anti-SSRF**). Passez à `1` uniquement si vous auto-hébergez aussi un conteneur LanguageTool privé (un service commenté est prêt dans `docker-compose.yml`).
 - En production publique, placez **Plume Web** derrière un reverse proxy **HTTPS** (Caddy, Nginx ou Traefik) afin de chiffrer les échanges entre le navigateur de chaque usager et le serveur.
 
+### 6. Installer sur Android (`.apk`)
+
+Plume propose une version **Android** (interface adaptée aux écrans de smartphone) embarquant le moteur **Orthographe locale (Rust / Dicollecte)** et les modes cloud (Gemini, Groq, LanguageTool, Mistral AI) :
+
+1. Téléchargez **`Plume_0.9.1_android.apk`** depuis la page [GitHub Releases](https://github.com/philippebaque/Plume/releases).
+2. Ouvrez le fichier `.apk` sur votre téléphone ; si Android le demande, activez **« Installer des applications inconnues »** pour votre navigateur ou gestionnaire de fichiers.
+3. Pour compiler l'APK localement (Android SDK + NDK requis) :
+   ```bash
+   cd apps/desktop/src-tauri
+   npx @tauri-apps/cli@2 android init
+   npx @tauri-apps/cli@2 android build --apk --target aarch64
+   ```
+
+## LLM vs correcteurs à règles (Grammalecte, LanguageTool, Orthographe locale)
+
+Plume combine **deux familles de moteurs complémentaires** qui n'ont ni les mêmes capacités ni le même périmètre d'analyse :
+
+| Capacité / Analyse | LLM (Gemini, Groq, Mistral AI) | Correcteurs à règles (LanguageTool, Grammalecte) | Orthographe locale (Rust / Dicollecte) |
+| --- | --- | --- | --- |
+| **Orthographe & accords simples** | Oui | Oui (déterministe, très rapide) | Orthographe lexicale uniquement |
+| **Accords complexes & sens de la phrase** | Oui (compréhension du contexte et des homophones) | Partiel (selon règles codées) | Non |
+| **Style & lourdeurs** | Oui (reformulations, répétitions, voix passive) | Partiel (règles fixes de lourdeur/répétition) | Non |
+| **Figures de style (14 procédés)** | Oui (repérage sémantique + effet visé) | Non | Non |
+| **Reformuler (6 tons)** | Oui | Non | Non |
+| **Outils de langue & Mot oublié** | Oui | Non | Non |
+| **Fonctionnement hors-ligne / coût** | Cloud (clé API, quota/latence) | Grammalecte 100 % local (Python), LT cloud gratuit (~20 Ko) ou auto-hébergé | **100 % intégré** (zéro réseau, zéro installation) |
+
+- **En pratique :** utilisez **Grammalecte** ou **Orthographe locale** en pré-filtre rapide (préréglage *Local d'abord*) ou en filet de sécurité hors connexion, et les **LLM** pour la relecture contextuelle, la reformulation, les figures de style et le lexique.
+
 ## Confidentialité & sécurité
 
 - Aucune clé API n'est codée en dur ni versionnée.

@@ -645,9 +645,59 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     el.errorBanner.textContent = "";
   }
 
-  function renderStyleTextWithHighlights(text) {
-    const escaped = escapeHtml(text);
-    return escaped.replace(/\(([^()\n]{3,160})\)/g, '<span class="style-note-inline">($1)</span>');
+  function renderStyleTextWithHighlights(text, styleFigures = []) {
+    const raw = String(text || "");
+    const figures = Array.isArray(styleFigures) ? styleFigures : [];
+    const spans = [];
+
+    if (figures.length > 0) {
+      const lower = raw.toLowerCase();
+      for (let idx = 0; idx < figures.length; idx += 1) {
+        const fig = figures[idx];
+        const excerpt = String(fig?.excerpt || "").trim();
+        if (excerpt.length < 2) continue;
+        let pos = raw.indexOf(excerpt);
+        if (pos === -1) {
+          pos = lower.indexOf(excerpt.toLowerCase());
+        }
+        if (pos === -1) continue;
+        const end = pos + excerpt.length;
+        const overlaps = spans.some((s) => pos < s.end && end > s.start);
+        if (!overlaps) {
+          spans.push({ start: pos, end, idx, fig });
+        }
+      }
+      spans.sort((a, b) => a.start - b.start);
+    }
+
+    const highlightNotes = (segment) =>
+      escapeHtml(segment).replace(
+        /\(([^()\n]{3,160})\)/g,
+        '<span class="style-note-inline">($1)</span>'
+      );
+
+    if (spans.length === 0) {
+      return highlightNotes(raw);
+    }
+
+    let out = "";
+    let cursor = 0;
+    for (const sp of spans) {
+      if (sp.start > cursor) {
+        out += highlightNotes(raw.slice(cursor, sp.start));
+      }
+      const familyCls = figureFamilyCssClass(sp.fig.family || sp.fig.id);
+      const figName = escapeHtml(sp.fig.name || "Figure de style");
+      const figFamily = escapeHtml(sp.fig.family || "Figure de style");
+      out +=
+        `<span class="fig-inline-mark ${escapeHtml(familyCls)}">${escapeHtml(raw.slice(sp.start, sp.end))}</span>` +
+        `<button type="button" class="fig-inline-badge ${escapeHtml(familyCls)}" data-open-inline-figure="${sp.idx}" title="${figName} (${figFamily}) — cliquer pour voir la fiche">${figName}</button>`;
+      cursor = sp.end;
+    }
+    if (cursor < raw.length) {
+      out += highlightNotes(raw.slice(cursor));
+    }
+    return out;
   }
 
   const traceUI = {
@@ -808,8 +858,16 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     el.outputEmpty.classList.add("hidden");
     el.outputText.classList.remove("hidden");
 
+    const styleFigures = Array.isArray(resp.style_figures) ? resp.style_figures : [];
+
     if (resp.mode === "style_check") {
-      el.outputText.innerHTML = renderStyleTextWithHighlights(resp.result_text);
+      el.outputText.innerHTML = renderStyleTextWithHighlights(resp.result_text, styleFigures);
+      el.outputText.querySelectorAll("[data-open-inline-figure]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = styleFigures[Number(btn.dataset.openInlineFigure)];
+          if (item) openFigures(item.id, item);
+        });
+      });
     } else {
       el.outputText.textContent = resp.result_text;
     }
@@ -825,7 +883,6 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       .join("");
 
     // Detected figures of style (Style & lourdeurs)
-    const styleFigures = Array.isArray(resp.style_figures) ? resp.style_figures : [];
     if (el.styleFiguresBar) {
       if (resp.mode === "style_check" && styleFigures.length > 0) {
         el.styleFiguresBar.innerHTML =
