@@ -374,13 +374,16 @@ impl GeminiClient {
                     .filter(|m| !m.trim().is_empty())
                     .map(normalize_model_name)
                     .unwrap_or_else(|| self.default_model.clone());
-                let mut candidates = if self.has_any_api_key() {
+                let llm_candidates = if self.has_any_api_key() {
                     self.suggest_real_french_from_llm(word, &model_for_suggest).await
                 } else {
                     Vec::new()
                 };
-                candidates.extend(crate::spellcheck::suggest_french_words(word, 6));
-                let suggestions = self.filter_verified_suggestions(candidates, word, 5).await;
+                let mut suggestions = self.filter_verified_suggestions(llm_candidates, word, 5).await;
+                if suggestions.is_empty() {
+                    let local_candidates = crate::spellcheck::suggest_french_words(word, 5);
+                    suggestions = self.filter_verified_suggestions(local_candidates, word, 5).await;
+                }
                 let msg = if suggestions.is_empty() {
                     format!(
                         "« {word} » n’est pas attesté dans les dictionnaires français (Dicollecte / Wiktionnaire). Vérifiez l’orthographe."
