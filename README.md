@@ -1,7 +1,7 @@
 # Plume — Correcteur & reformulation française
 
 **Version :** `v0.9.1` · **Date de version :** `2026-12-31`  
-**Auteur :** Philippe BAQUE - philippe@baque.fr
+**Auteur :** Philippe BAQUÉ - philippe@baque.fr
 
 Application de bureau (**Rust + Tauri 2**, disponible sur **macOS** — Dock & barre des menus —, **Windows** — zone de notification — et **Linux** — **Debian, Ubuntu, Zorin OS** en `.deb` et `.AppImage` —), accompagnée d'une **version Web Docker (BYOK)** et d'une **extension Chrome / Vivaldi (Manifest V3)** pour corriger l'orthographe, la grammaire, la conjugaison, la ponctuation et la typographie française, proposer des reformulations ciblées et faire redécouvrir des **mots oubliés de la langue française**.
 

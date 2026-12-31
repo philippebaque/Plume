@@ -162,7 +162,7 @@ mod tests {
         assert!(is_newer_version("0.2.0", "1.0.0"));
         assert!(!is_newer_version("0.2.0", "0.2.0"));
         assert!(!is_newer_version("0.2.0", "0.1.9"));
-        assert_eq!(app_info().author, "Philippe BAQUE - philippe@baque.fr");
+        assert_eq!(app_info().author, "Philippe BAQUÉ - philippe@baque.fr");
     }
 
     #[test]

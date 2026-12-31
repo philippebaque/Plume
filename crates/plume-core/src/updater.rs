@@ -9,7 +9,7 @@ use crate::PlumeError;
 pub const APP_NAME: &str = "Plume";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const APP_RELEASE_DATE: &str = "2026-12-31";
-pub const APP_AUTHOR: &str = "Philippe BAQUE - philippe@baque.fr";
+pub const APP_AUTHOR: &str = "Philippe BAQUÉ - philippe@baque.fr";
 pub const GITHUB_REPO: &str = "philippebaque/Plume";
 pub const GITHUB_REPO_URL: &str = "https://github.com/philippebaque/Plume";
 pub const GITHUB_RELEASES_URL: &str = "https://github.com/philippebaque/Plume/releases";

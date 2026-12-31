@@ -7,7 +7,7 @@
     name: "Plume",
     version: "0.9.1",
     release_date: "2026-12-31",
-    author: "Philippe BAQUE - philippe@baque.fr",
+    author: "Philippe BAQUÉ - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
   };
 

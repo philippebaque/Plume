@@ -13,7 +13,7 @@ default-members = ["crates/plume-core", "crates/plume-web"]
 version = "0.9.1"
 edition = "2021"
 license = "MIT"
-authors = ["Philippe BAQUE <philippe@baque.fr>"]
+authors = ["Philippe BAQUÉ <philippe@baque.fr>"]
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

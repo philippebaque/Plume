@@ -153,7 +153,7 @@ jobs:
           keytool -genkeypair -v -keystore /tmp/plume-release.keystore -alias plume \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -storepass plume2026 -keypass plume2026 \
-            -dname "CN=Plume,O=Philippe BAQUE,C=FR"
+            -dname "CN=Plume,O=Philippe BAQUÉ,C=FR"
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f 4 "$RAW_APK" "/tmp/aligned.apk"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
             --ks /tmp/plume-release.keystore --ks-pass pass:plume2026 --key-pass pass:plume2026 \
@@ -201,7 +201,7 @@ jobs:
             "- **Chrome / Vivaldi** : archive \`plume-chrome-extension.zip\` (à décompresser et charger dans \`chrome://extensions\` ou \`vivaldi://extensions\`)" \
             "- **Web (Docker BYOK)** : \`docker compose up -d --build\` (voir README)" \
             "" \
-            "Auteur : Philippe BAQUE - philippe@baque.fr")
+            "Auteur : Philippe BAQUÉ - philippe@baque.fr")
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Mise à jour de la release existante $TAG"
             gh release upload "$TAG" "${ASSETS[@]}" --clobber

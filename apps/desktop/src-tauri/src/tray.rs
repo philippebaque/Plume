@@ -87,7 +87,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     );
 
     let icon = Image::from_bytes(icon_bytes)?;
-    let tooltip = format!("Plume v{} — Philippe BAQUE", plume_core::APP_VERSION);
+    let tooltip = format!("Plume v{} — Philippe BAQUÉ", plume_core::APP_VERSION);
 
     TrayIconBuilder::with_id("plume-tray")
         .icon(icon)
