@@ -195,26 +195,28 @@ Variables d'environnement utiles (`docker-compose.yml`) :
 - `PLUME_ALLOW_CUSTOM_LT_URL` : laissé à `0` par défaut (protection **anti-SSRF**). Passez à `1` uniquement si vous auto-hébergez aussi un conteneur LanguageTool privé (un service commenté est prêt dans `docker-compose.yml`).
 - En production publique, placez **Plume Web** derrière un reverse proxy **HTTPS** (Caddy, Nginx ou Traefik) afin de chiffrer les échanges entre le navigateur de chaque usager et le serveur.
 
-### 6. Installer sur Android (`.apk`)
+### 6. Utiliser Plume sur smartphone (Android & iPhone / iPad)
 
-Plume propose une version **Android** (interface adaptée aux écrans de smartphone) embarquant le moteur **Orthographe locale (Rust / Dicollecte)** et les modes cloud (Gemini, Groq, LanguageTool, Mistral AI) :
+Plume fonctionne aussi sur téléphone, avec une approche adaptée à chaque système :
 
-1. Téléchargez **`Plume_0.9.1_android.apk`** depuis la page [GitHub Releases](https://github.com/philippebaque/Plume/releases).
-2. Ouvrez le fichier `.apk` sur votre téléphone ; si Android le demande, activez **« Installer des applications inconnues »** pour votre navigateur ou gestionnaire de fichiers.
-3. Pour compiler l'APK localement (Android SDK + NDK requis) :
-   ```bash
-   cd apps/desktop/src-tauri
-   npx @tauri-apps/cli@2 android init
-   npx @tauri-apps/cli@2 android build --apk --target aarch64
-   ```
+#### Sur Android (application complète avec mode hors-ligne)
+- **Ce que permet cette version :** interface tactile complète, correction avec vos clés IA (Gemini, Groq, Mistral AI) ou LanguageTool, **et correcteur orthographique français intégré sans connexion internet** (*Orthographe locale*), plus typographie locale, carnet de fautes et guide des figures de style. *(Les raccourcis clavier globaux et Grammalecte Python restent réservés à l'ordinateur.)*
+- **Comment l'installer (sans passer par le Play Store) :**
+  1. Depuis votre téléphone Android, ouvrez la page [GitHub Releases](https://github.com/philippebaque/Plume/releases).
+  2. Dans la dernière version, appuyez sur le fichier **`Plume_0.9.1_android.apk`** pour le télécharger.
+  3. Ouvrez le fichier téléchargé (depuis vos notifications ou l'application *Fichiers*).
+  4. Si Android affiche un message de sécurité, appuyez sur **Paramètres**, activez **« Autoriser à partir de cette source »** (ou *Installer des applications inconnues*), revenez en arrière et appuyez sur **Installer**.
+  5. Vos clés API enregistrées sont conservées lors des mises à jour suivantes. Vous pouvez aussi les sauvegarder à tout moment via **Réglages → Exporter (copier JSON)**.
+- *(Pour les développeurs souhaitant compiler l'APK localement : `cd apps/desktop/src-tauri && npx @tauri-apps/cli@2 android init && npx @tauri-apps/cli@2 android build --apk --target aarch64`.)*
 
-### 7. Installer sur iPhone / iPad (PWA sur GitHub Pages)
-
-Plume est déployé en **Progressive Web App (PWA)** HTTPS sur GitHub Pages (`https://philippebaque.github.io/Plume/`), sans perturber les builds desktop, Android ou Docker :
-
-1. Ouvrez `https://philippebaque.github.io/Plume/` dans **Safari** sur iPhone ou iPad.
-2. Appuyez sur **Partager** (carré avec flèche vers le haut) → **Sur l’écran d’accueil** → **Ajouter**.
-3. Lancez **Plume** depuis l’écran d’accueil (mode plein écran sans barre d’adresse). Vos clés API restent stockées localement dans le navigateur (`localStorage`) et interrogent directement Gemini, Groq, LanguageTool ou Mistral AI.
+#### Sur iPhone / iPad (iOS — via Safari, sans App Store)
+- **Ce que permet cette version :** fonctionne comme une application plein écran sur votre écran d'accueil. Idéale pour corriger, analyser le style/figures de style, reformuler et consulter les outils de langue avec vos clés API (Gemini, Groq, Mistral AI) ou LanguageTool, plus la **Typo locale** et le guide *Figures de style* hors connexion. *(Sans serveur ni moteur Rust local, l'Orthographe locale Dicollecte et Grammalecte ne sont pas disponibles sur iOS : une connexion internet est nécessaire pour les corrections IA/LanguageTool.)*
+- **Comment l'installer en 30 secondes :**
+  1. Ouvrez **Safari** sur votre iPhone ou iPad (utilisez bien Safari, pas Chrome).
+  2. Allez à l'adresse : **`https://philippebaque.github.io/Plume/`**.
+  3. Appuyez sur le bouton **Partager** en bas de l'écran (le carré avec une flèche vers le haut).
+  4. Faites défiler vers le bas et appuyez sur **Sur l'écran d'accueil**, puis sur **Ajouter** en haut à droite.
+  5. L'icône **Plume** apparaît sur votre écran d'accueil. Vos clés API sont mémorisées uniquement dans votre téléphone.
 
 ## LLM vs correcteurs à règles (Grammalecte, LanguageTool, Orthographe locale)
 
