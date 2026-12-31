@@ -407,7 +407,7 @@ pub fn default_dictionary_sources(word: &str) -> Vec<DictionarySource> {
         DictionarySource {
             name: "Académie française".to_string(),
             note: "Dictionnaire de l'Académie (9e édition)".to_string(),
-            url: format!("https://www.dictionnaire-academie.fr/article/{enc}"),
+            url: format!("https://www.dictionnaire-academie.fr/search?term={enc}"),
         },
     ]
 }

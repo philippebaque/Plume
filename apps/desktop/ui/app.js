@@ -2974,7 +2974,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         { name: "Le Robert", note: "Dico en ligne", url: `https://dictionnaire.lerobert.com/definition/${enc}` },
         { name: "CNRTL / TLFi", note: "Trésor de la langue française", url: `https://www.cnrtl.fr/definition/${enc}` },
         { name: "Wiktionnaire", note: "Collaboratif francophone", url: `https://fr.wiktionary.org/wiki/${enc}` },
-        { name: "Académie française", note: "9e édition", url: `https://www.dictionnaire-academie.fr/article/${enc}` },
+        { name: "Académie française", note: "9e édition", url: `https://www.dictionnaire-academie.fr/search?term=${enc}` },
       ];
       return `
         <footer class="dict-sources-box">
@@ -3035,7 +3035,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         { name: "Le Robert", note: "Dico en ligne", url: `https://dictionnaire.lerobert.com/definition/${enc}` },
         { name: "CNRTL / TLFi", note: "Trésor de la langue française", url: `https://www.cnrtl.fr/definition/${enc}` },
         { name: "Wiktionnaire", note: "Collaboratif francophone", url: `https://fr.wiktionary.org/wiki/${enc}` },
-        { name: "Académie française", note: "9e édition", url: `https://www.dictionnaire-academie.fr/article/${enc}` },
+        { name: "Académie française", note: "9e édition", url: `https://www.dictionnaire-academie.fr/search?term=${enc}` },
       ];
       const sources = Array.isArray(d.sources) && d.sources.length ? d.sources : fallbackSources;
 
@@ -3123,9 +3123,16 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         c.group && c.group,
         c.auxiliary && `Auxiliaire : ${c.auxiliary}`,
       ].filter(Boolean);
+      const typedNorm = String(resp.word || "").trim().toLowerCase();
+      const infNorm = String(c.infinitive || "").trim().toLowerCase();
+      const redirectNotice =
+        infNorm && typedNorm && typedNorm !== infNorm
+          ? `<div style="margin-bottom:6px;"><strong>«\u00A0${escLex(resp.word)}\u00A0» n’est pas un infinitif</strong> : voici la conjugaison du verbe <strong>${escLex(c.infinitive)}</strong>.</div>`
+          : "";
 
       lexEl.result.innerHTML = `
         <div class="lex-summary-bar">
+          ${redirectNotice}
           <div>${escLex(resp.summary || "")}</div>
           <div class="lex-meta-pills">
             ${pills.map((p) => `<span class="meta-pill">${escLex(p)}</span>`).join("")}
