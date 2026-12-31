@@ -142,6 +142,11 @@ jobs:
           tauri android init --ci
           tauri android build --apk --target aarch64
       - name: Sign & package APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
           VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')
           RAW_APK=$(find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
@@ -150,14 +155,27 @@ jobs:
             exit 1
           fi
           OUT_APK="Plume_${VERSION}_android.apk"
-          keytool -genkeypair -v -keystore /tmp/plume-release.keystore -alias plume \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass plume2026 -keypass plume2026 \
-            -dname "CN=Plume,O=Philippe BAQUÉ,C=FR"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "Utilisation du keystore persistant (GitHub Secrets)"
+            echo "$KEYSTORE_B64" | base64 -d > /tmp/plume-release.keystore
+            ALIAS="${KEY_ALIAS:-plume}"
+            KS_PASS="$KEYSTORE_PASS"
+            K_PASS="${KEY_PASS:-$KEYSTORE_PASS}"
+          else
+            echo "Aucun secret ANDROID_KEYSTORE_BASE64 trouvé : génération d'un keystore temporaire"
+            ALIAS="plume"
+            KS_PASS="plume2026"
+            K_PASS="plume2026"
+            keytool -genkeypair -v -keystore /tmp/plume-release.keystore -alias "$ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KS_PASS" -keypass "$K_PASS" \
+              -dname "CN=Plume,O=Philippe BAQUÉ,C=FR"
+          fi
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f 4 "$RAW_APK" "/tmp/aligned.apk"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
-            --ks /tmp/plume-release.keystore --ks-pass pass:plume2026 --key-pass pass:plume2026 \
+            --ks /tmp/plume-release.keystore --ks-pass "pass:$KS_PASS" --key-pass "pass:$K_PASS" \
             --out "$OUT_APK" "/tmp/aligned.apk"
+          rm -f /tmp/plume-release.keystore /tmp/aligned.apk
       - uses: actions/upload-artifact@v4
         with:
           name: plume-android-apk

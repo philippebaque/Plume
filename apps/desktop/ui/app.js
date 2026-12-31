@@ -276,6 +276,12 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     settingsSavedMsg: document.getElementById("settings-saved-msg"),
     settingsUpdateStatus: document.getElementById("settings-update-status"),
     btnSettingsCheckUpdate: document.getElementById("btn-settings-check-update"),
+    btnExportConfig: document.getElementById("btn-export-config"),
+    btnToggleImportConfig: document.getElementById("btn-toggle-import-config"),
+    importConfigBox: document.getElementById("import-config-box"),
+    importConfigText: document.getElementById("import-config-text"),
+    btnApplyImportConfig: document.getElementById("btn-apply-import-config"),
+    backupConfigStatus: document.getElementById("backup-config-status"),
     shortcutHint: document.getElementById("shortcut-hint"),
     statusSubtitle: document.getElementById("status-subtitle"),
     footerVersion: document.getElementById("footer-version"),
@@ -2105,6 +2111,72 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     openHelp();
     performUpdateCheck(true);
   });
+  if (el.btnExportConfig) {
+    el.btnExportConfig.addEventListener("click", async () => {
+      try {
+        let jsonStr = "";
+        if (isWebMode) {
+          jsonStr = JSON.stringify(loadWebSettings(), null, 2);
+        } else if (isTauri) {
+          jsonStr = await invoke("export_config_json");
+        } else {
+          jsonStr = getSettingsSnapshot();
+        }
+        if (isTauri) {
+          await invoke("write_clipboard_text", { text: jsonStr });
+        } else if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(jsonStr);
+        }
+        if (el.backupConfigStatus) {
+          el.backupConfigStatus.classList.add("key-ok");
+          el.backupConfigStatus.textContent = "✓ Sauvegarde JSON copiée dans le presse-papiers (conservez-la en lieu sûr).";
+        }
+        showToast("Réglages exportés dans le presse-papiers");
+      } catch (err) {
+        if (el.backupConfigStatus) {
+          el.backupConfigStatus.classList.remove("key-ok");
+          el.backupConfigStatus.textContent = `Erreur d’export : ${err}`;
+        }
+      }
+    });
+  }
+
+  if (el.btnToggleImportConfig && el.importConfigBox) {
+    el.btnToggleImportConfig.addEventListener("click", () => {
+      el.importConfigBox.classList.toggle("hidden");
+    });
+  }
+
+  if (el.btnApplyImportConfig) {
+    el.btnApplyImportConfig.addEventListener("click", async () => {
+      const raw = el.importConfigText ? el.importConfigText.value.trim() : "";
+      if (!raw) return;
+      try {
+        if (isWebMode) {
+          const parsed = JSON.parse(raw);
+          saveWebSettings(parsed);
+          applyWebSettingsToUi(loadWebSettings());
+        } else if (isTauri) {
+          await invoke("import_config_json", { jsonText: raw });
+          await loadSettings();
+        }
+        markSettingsSaved();
+        if (el.importConfigText) el.importConfigText.value = "";
+        if (el.importConfigBox) el.importConfigBox.classList.add("hidden");
+        if (el.backupConfigStatus) {
+          el.backupConfigStatus.classList.add("key-ok");
+          el.backupConfigStatus.textContent = "✓ Sauvegarde restaurée avec succès.";
+        }
+        showToast("Réglages restaurés");
+      } catch (err) {
+        if (el.backupConfigStatus) {
+          el.backupConfigStatus.classList.remove("key-ok");
+          el.backupConfigStatus.textContent = `Erreur d’import : ${err}`;
+        }
+      }
+    });
+  }
+
   el.btnSettingsCheckUpdate.addEventListener("click", () => performUpdateCheck(true));
   el.btnHelpCheckUpdate.addEventListener("click", () => performUpdateCheck(true));
   el.btnHelpDownloadUpdate.addEventListener("click", triggerDownloadAndQuit);

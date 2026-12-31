@@ -466,6 +466,48 @@ fn check_local_typography(text: String, markup: MarkupFormat) -> ProcessResponse
 }
 
 #[tauri::command]
+fn export_config_json(state: State<'_, AppState>) -> Result<String, String> {
+    let cfg = state.config.read().expect("config lock");
+    serde_json::to_string_pretty(&*cfg).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn import_config_json(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    json_text: String,
+) -> Result<ConfigSummary, String> {
+    let mut parsed: PlumeConfig = serde_json::from_str(json_text.trim())
+        .map_err(|e| format!("JSON de configuration invalide : {e}"))?;
+    parsed.provider_chain = plume_core::normalize_provider_chain(&parsed.provider_chain);
+    parsed.model = plume_core::gemini::normalize_model_name(&parsed.model);
+    if parsed.mistral_model.trim().is_empty() {
+        parsed.mistral_model = plume_core::DEFAULT_MISTRAL_MODEL.to_string();
+    }
+    if parsed.groq_model.trim().is_empty() {
+        parsed.groq_model = plume_core::DEFAULT_GROQ_MODEL.to_string();
+    }
+    save_config(&parsed).map_err(|e| e.to_string())?;
+    {
+        let mut cfg = state.config.write().expect("config lock");
+        *cfg = parsed.clone();
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    register_all_shortcuts(&app, &state, &parsed);
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let autostart_enabled = app
+        .autolaunch()
+        .is_enabled()
+        .unwrap_or(parsed.launch_at_startup);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let autostart_enabled = {
+        let _ = &app;
+        false
+    };
+    Ok(to_summary(&parsed, autostart_enabled))
+}
+
+#[tauri::command]
 async fn test_grammalecte(url: Option<String>) -> Result<plume_core::GrammalecteTestResult, String> {
     let cfg = plume_core::GrammalecteConfig {
         enabled: true,
@@ -676,6 +718,8 @@ pub fn run() {
             generate_forgotten_word,
             check_local_typography,
             test_grammalecte,
+            export_config_json,
+            import_config_json,
             check_update,
             download_update_and_quit,
             open_external_url,

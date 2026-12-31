@@ -504,6 +504,20 @@
             </div>
           </div>
 
+          <div class="section-divider">Sauvegarde &amp; transfert des clés</div>
+
+          <div class="field">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="btn-export-config" type="button" class="secondary-btn compact-btn">Exporter (copier JSON)</button>
+              <button id="btn-toggle-import-config" type="button" class="secondary-btn compact-btn">Importer JSON…</button>
+            </div>
+            <div id="import-config-box" class="hidden" style="margin-top:8px;">
+              <textarea id="import-config-text" rows="4" placeholder="Collez ici le JSON exporté depuis Plume…" style="width:100%;font-family:var(--font-mono);font-size:12px;padding:8px;border-radius:var(--radius-sm);border:1px solid var(--line);background:var(--paper-card);color:var(--ink);margin-bottom:6px;"></textarea>
+              <button id="btn-apply-import-config" type="button" class="primary-btn compact-btn">Appliquer la sauvegarde</button>
+            </div>
+            <small id="backup-config-status" class="field-hint">Permet de conserver et restaurer vos clés API et votre ordre de moteurs après une réinstallation ou sur un autre appareil.</small>
+          </div>
+
           <div class="info-note">
             <strong>macOS :</strong> autorisez Plume dans <em>Réglages Système → Confidentialité et sécurité → Accessibilité</em> pour la capture globale.<br />
             <strong>Linux (Debian, Ubuntu, Zorin OS) :</strong> sous X11, installez <code>xdotool</code> (<code>sudo apt install xdotool</code>) pour la capture/collage automatique de la sélection.
