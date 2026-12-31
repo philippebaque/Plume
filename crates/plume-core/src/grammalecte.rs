@@ -1,7 +1,8 @@
+use std::path::Path;
 use std::time::Duration;
 
 use reqwest::Client;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::languagetool::collect_protected_ranges;
 use crate::types::{ChangeCategory, CorrectionItem, TaskMode};
@@ -253,20 +254,50 @@ pub fn apply_grammalecte_response(
     (result, changes)
 }
 
-async fn try_grammalecte_cli(text: &str) -> Result<GrammalecteResponse, String> {
-    let candidates = ["grammalecte-cli", "grammalecte-cli.py"];
-    let mut found_bin: Option<&str> = None;
-    for bin in candidates {
-        let probe = tokio::process::Command::new(bin)
+#[derive(Debug, Clone, Serialize)]
+pub struct GrammalecteTestResult {
+    pub ok: bool,
+    pub mode: String,
+    pub detail: String,
+}
+
+fn cli_candidates() -> Vec<String> {
+    let mut list = vec![
+        "grammalecte-cli".to_string(),
+        "grammalecte-cli.py".to_string(),
+        "/opt/homebrew/bin/grammalecte-cli".to_string(),
+        "/opt/homebrew/bin/grammalecte-cli.py".to_string(),
+        "/usr/local/bin/grammalecte-cli".to_string(),
+        "/usr/local/bin/grammalecte-cli.py".to_string(),
+    ];
+    if let Some(home) = dirs::home_dir() {
+        for name in ["grammalecte-cli", "grammalecte-cli.py"] {
+            list.push(home.join(".local/bin").join(name).to_string_lossy().into_owned());
+        }
+    }
+    list
+}
+
+async fn find_grammalecte_cli() -> Option<String> {
+    for bin in cli_candidates() {
+        if bin.contains('/') && !Path::new(&bin).is_file() {
+            continue;
+        }
+        let probe = tokio::process::Command::new(&bin)
             .arg("--version")
             .output()
             .await;
-        if probe.is_ok() {
-            found_bin = Some(bin);
-            break;
+        if let Ok(out) = probe {
+            if out.status.success() {
+                return Some(bin);
+            }
         }
     }
-    let Some(bin) = found_bin else {
+    None
+}
+
+async fn try_grammalecte_cli(text: &str) -> Result<GrammalecteResponse, String> {
+    let Some(bin) = find_grammalecte_cli().await else {
         return Err("grammalecte-cli introuvable".to_string());
     };
 
@@ -282,7 +313,7 @@ async fn try_grammalecte_cli(text: &str) -> Result<GrammalecteResponse, String> 
         .await
         .map_err(|e| format!("Écriture fichier temporaire impossible : {e}"))?;
 
-    let out = tokio::process::Command::new(bin)
+    let out = tokio::process::Command::new(&bin)
         .args(["-j", "-f"])
         .arg(&tmp_path)
         .output()
@@ -296,6 +327,54 @@ async fn try_grammalecte_cli(text: &str) -> Result<GrammalecteResponse, String> 
     let stdout = String::from_utf8_lossy(&output.stdout);
     serde_json::from_str::<GrammalecteResponse>(stdout.trim())
         .map_err(|e| format!("JSON Grammalecte CLI invalide : {e}"))
+}
+
+/// Teste la disponibilité de Grammalecte avec un client HTTP par défaut.
+pub async fn test_grammalecte_default(cfg: &GrammalecteConfig) -> GrammalecteTestResult {
+    let http = Client::new();
+    test_grammalecte_connection(&http, cfg).await
+}
+
+/// Teste la disponibilité de Grammalecte (serveur HTTP local puis CLI).
+pub async fn test_grammalecte_connection(
+    http: &Client,
+    cfg: &GrammalecteConfig,
+) -> GrammalecteTestResult {
+    let endpoint = cfg.endpoint();
+    let http_probe = http
+        .post(&endpoint)
+        .form(&[("text", "Bonjour le monde.")])
+        .timeout(Duration::from_secs(4))
+        .send()
+        .await;
+
+    if let Ok(resp) = http_probe {
+        if resp.status().is_success() {
+            return GrammalecteTestResult {
+                ok: true,
+                mode: "serveur local".to_string(),
+                detail: format!("Serveur Grammalecte actif sur {endpoint}."),
+            };
+        }
+    }
+
+    if cfg.allow_cli {
+        if let Some(bin) = find_grammalecte_cli().await {
+            return GrammalecteTestResult {
+                ok: true,
+                mode: "CLI locale".to_string(),
+                detail: format!("Grammalecte CLI détectée ({bin})."),
+            };
+        }
+    }
+
+    GrammalecteTestResult {
+        ok: false,
+        mode: "indisponible".to_string(),
+        detail: format!(
+            "Aucun serveur sur {endpoint} et grammalecte-cli introuvable (PATH, /opt/homebrew/bin, /usr/local/bin, ~/.local/bin). Astuce : Plume dispose déjà de l’Orthographe locale intégrée sans installation."
+        ),
+    }
 }
 
 /// Appelle Grammalecte en local (serveur HTTP `grammalecte-server.py`, puis repli CLI si présent).

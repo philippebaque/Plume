@@ -258,7 +258,7 @@
 
     <!-- Pied de page discret : version, date, auteur et clés API manquantes -->
     <footer class="app-footer">
-      <span id="footer-version">Plume v0.9.0 · 2026-12-30</span>
+      <span id="footer-version">Plume v0.9.1 · 2026-12-31</span>
       <span class="footer-sep" aria-hidden="true">·</span>
       <span id="footer-author">Philippe BAQUE - philippe@baque.fr</span>
       <span id="footer-missing-keys" class="footer-keys-wrap hidden" aria-live="polite"></span>
@@ -311,10 +311,10 @@
           <label>Ordre personnalisé des assistants (mémorisé)</label>
           <div id="cfg-provider-chain-list" class="chain-editor" role="list" aria-label="Ordre de priorité des assistants"></div>
           <div class="chain-presets">
-            <button type="button" class="chain-preset-btn" data-chain-preset="gemini,groq,languagetool,grammalecte,mistral" title="Gemini → Groq → LanguageTool → Grammalecte → Mistral AI">Gratuit d’abord</button>
-            <button type="button" class="chain-preset-btn" data-chain-preset="grammalecte,languagetool,gemini,groq,mistral" title="Grammalecte (local) → LanguageTool → Gemini → Groq → Mistral AI">Local d’abord</button>
-            <button type="button" class="chain-preset-btn" data-chain-preset="mistral,gemini,groq,languagetool,grammalecte" title="Mistral AI → Gemini → Groq → LanguageTool → Grammalecte">Meilleur en FR</button>
-            <button type="button" class="chain-preset-btn" data-chain-preset="languagetool,grammalecte,gemini,groq,mistral" title="LanguageTool → Grammalecte → Gemini → Groq → Mistral AI">Règles d’abord</button>
+            <button type="button" class="chain-preset-btn" data-chain-preset="gemini,groq,languagetool,grammalecte,local_spell,mistral" title="Gemini → Groq → LanguageTool → Grammalecte → Orthographe locale → Mistral AI">Gratuit d’abord</button>
+            <button type="button" class="chain-preset-btn" data-chain-preset="local_spell,grammalecte,languagetool,gemini,groq,mistral" title="Orthographe locale (Rust) → Grammalecte → LanguageTool → Gemini → Groq → Mistral AI">Local d’abord</button>
+            <button type="button" class="chain-preset-btn" data-chain-preset="mistral,gemini,groq,languagetool,grammalecte,local_spell" title="Mistral AI → Gemini → Groq → LanguageTool → Grammalecte → Orthographe locale">Meilleur en FR</button>
+            <button type="button" class="chain-preset-btn" data-chain-preset="languagetool,grammalecte,local_spell,gemini,groq,mistral" title="LanguageTool → Grammalecte → Orthographe locale → Gemini → Groq → Mistral AI">Règles d’abord</button>
           </div>
           <small class="field-hint">
             Votre ordre est <strong>enregistré durablement</strong> (conservé après redémarrage et mise à jour).
@@ -400,15 +400,28 @@
 
         <div class="field">
           <label for="cfg-grammalecte-url">Serveur local Grammalecte (optionnel)</label>
-          <input id="cfg-grammalecte-url" type="text" placeholder="http://127.0.0.1:8080/gc_text/fr" />
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input id="cfg-grammalecte-url" type="text" placeholder="http://127.0.0.1:8080/gc_text/fr" style="flex:1;" />
+            <button type="button" id="btn-test-grammalecte" class="btn-secondary" style="white-space:nowrap;">Tester Grammalecte</button>
+          </div>
+          <small id="grammalecte-test-status" class="field-hint"></small>
           <small class="field-hint">
             Fonctionne via <code>grammalecte-server.py</code> (URL par défaut : <code>http://127.0.0.1:8080/gc_text/fr</code>)
-            ou automatiquement via <code>grammalecte-cli</code> si présent dans votre <code>PATH</code> (desktop uniquement).
-            Utilisez le préréglage <strong>Local d’abord</strong> pour filtrer en quelques millisecondes avant l’IA.
+            ou automatiquement via <code>grammalecte-cli</code> (détecté dans <code>PATH</code>, <code>/opt/homebrew/bin</code>, <code>/usr/local/bin</code> et <code>~/.local/bin</code>).
           </small>
         </div>
 
-        <div class="section-divider">5. Mistral AI (secours 4 par défaut — payant, meilleur en FR)</div>
+        <div class="section-divider">5. Orthographe locale (Rust natif — 100 % hors-ligne)</div>
+
+        <div class="field-row">
+          <label class="checkbox-label" for="cfg-local-spell-enabled">
+            <input id="cfg-local-spell-enabled" type="checkbox" checked />
+            <span>Activer le correcteur orthographique français intégré (zéro dépendance externe)</span>
+          </label>
+        </div>
+        <small class="field-hint">Dictionnaire français Dicollecte embarqué directement dans Plume : fonctionne sans connexion, sans Python ni serveur externe.</small>
+
+        <div class="section-divider">6. Mistral AI (secours ultime par défaut — payant, meilleur en FR)</div>
 
         <div class="field">
           <label for="cfg-mistral-key">Clé API Mistral AI</label>
@@ -474,7 +487,7 @@
 
           <div class="update-box">
             <div class="update-box-row">
-              <span id="settings-update-status" class="field-hint">Version actuelle : v0.9.0 (2026-12-30)</span>
+              <span id="settings-update-status" class="field-hint">Version actuelle : v0.9.1 (2026-12-31)</span>
               <button id="btn-settings-check-update" type="button" class="secondary-btn compact-btn">Vérifier</button>
             </div>
           </div>
@@ -520,9 +533,9 @@
         </section>
 
         <section class="help-section">
-          <h3>Ordre de priorité personnalisable &amp; moteur forcé (v0.9.0)</h3>
+          <h3>Ordre de priorité personnalisable &amp; moteur forcé (v0.9.1)</h3>
           <p>
-            Puisque Mistral AI est devenu payant, <strong>Plume v0.9.0</strong> utilise par défaut la chaîne gratuite-d’abord
+            Puisque Mistral AI est devenu payant, <strong>Plume v0.9.1</strong> utilise par défaut la chaîne gratuite-d’abord
             <strong>Gemini → Groq → LanguageTool → Grammalecte → Mistral AI</strong>. Tout moteur sans clé API (ou non applicable au mode demandé)
             est sauté automatiquement. Vous pouvez <strong>réordonner librement les 5 moteurs</strong> dans
             <em>Réglages</em> avec les flèches <strong>↑ / ↓</strong> ou les préréglages (<em>Gratuit d’abord</em>, <em>Local d’abord</em>, <em>Meilleur en FR</em>, <em>Règles d’abord</em>) : votre ordre est
@@ -622,7 +635,7 @@
         <section class="help-section about-card">
           <div class="about-row">
             <strong>Version</strong>
-            <span id="about-version">v0.9.0</span>
+            <span id="about-version">v0.9.1</span>
           </div>
           <div class="about-row">
             <strong>Date de version</strong>

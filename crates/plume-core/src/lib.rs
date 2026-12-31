@@ -9,6 +9,7 @@ pub mod lexicon;
 pub mod markup;
 pub mod prompts;
 pub mod server;
+pub mod spellcheck;
 pub mod typography;
 pub mod types;
 pub mod updater;
@@ -29,8 +30,9 @@ pub use forgotten_words::{
 };
 pub use gemini::{GeminiClient, FORGOTTEN_WORD_ORDER};
 pub use grammalecte::{
-    apply_grammalecte_response, check_grammalecte, GrammalecteConfig, GrammalecteErrorItem,
-    GrammalecteParagraph, GrammalecteResponse, DEFAULT_GRAMMALECTE_URL,
+    apply_grammalecte_response, check_grammalecte, test_grammalecte_connection, GrammalecteConfig,
+    GrammalecteErrorItem, GrammalecteParagraph, GrammalecteResponse, GrammalecteTestResult,
+    DEFAULT_GRAMMALECTE_URL,
 };
 pub use languagetool::{
     apply_languagetool_matches, check_languagetool, collect_protected_ranges,
@@ -51,6 +53,7 @@ pub use prompts::{
     STRICT_CORRECTION_PROMPT, STYLE_CHECK_PROMPT,
 };
 pub use server::{build_router, serve_bridge, BridgeState};
+pub use spellcheck::check_local_spellcheck;
 pub use typography::{apply_french_typography, NARROW_NBSP, NBSP};
 pub use types::*;
 pub use updater::{
@@ -401,6 +404,7 @@ mod tests {
                 ProviderId::Groq,
                 ProviderId::LanguageTool,
                 ProviderId::Grammalecte,
+                ProviderId::LocalSpell,
                 ProviderId::Mistral,
             ]
         );
@@ -413,12 +417,14 @@ mod tests {
                 ProviderId::Groq,
                 ProviderId::LanguageTool,
                 ProviderId::Grammalecte,
+                ProviderId::LocalSpell,
             ]
         );
         let cfg: PlumeConfig = serde_json::from_str("{}").unwrap();
         assert_eq!(cfg.provider_chain, default_provider_chain());
         assert!(cfg.languagetool_enabled);
         assert!(cfg.grammalecte_enabled);
+        assert!(cfg.local_spell_enabled);
     }
 
     #[test]
@@ -703,5 +709,25 @@ mod tests {
         });
         let resp: ProcessResponse = serde_json::from_value(legacy_json).unwrap();
         assert!(resp.style_figures.is_empty());
+    }
+
+    #[test]
+    fn local_spellcheck_corrects_french_and_protects_markup() {
+        let input = "L'orthografe de `l'orthografe` et le dévelopement avec Philippe.";
+        let (strict_out, strict_changes) =
+            check_local_spellcheck(input, TaskMode::Strict, true).expect("spellcheck strict ok");
+        assert!(strict_out.contains("L'orthographe"));
+        assert!(strict_out.contains("`l'orthografe`"));
+        assert!(strict_out.contains("développement"));
+        assert!(strict_out.contains("Philippe"));
+        assert_eq!(strict_changes.len(), 2);
+
+        let (style_out, style_changes) =
+            check_local_spellcheck(input, TaskMode::StyleCheck, true).expect("spellcheck style ok");
+        assert!(style_out.contains("orthografe (orthographe : orthographe)"));
+        assert!(style_out.contains("`l'orthografe`"));
+        assert_eq!(style_changes.len(), 2);
+
+        assert!(default_provider_chain().contains(&ProviderId::LocalSpell));
     }
 }

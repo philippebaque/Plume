@@ -43,6 +43,7 @@ struct ConfigSummary {
     languagetool_url: String,
     grammalecte_enabled: bool,
     grammalecte_url: String,
+    local_spell_enabled: bool,
     shortcut: String,
     shortcut_style: String,
     shortcut_reformulate: String,
@@ -87,6 +88,7 @@ fn to_summary(cfg: &PlumeConfig, autostart_enabled: bool) -> ConfigSummary {
         languagetool_url: cfg.languagetool_url.clone(),
         grammalecte_enabled: cfg.grammalecte_enabled,
         grammalecte_url: cfg.grammalecte_url.clone(),
+        local_spell_enabled: cfg.local_spell_enabled,
         shortcut: cfg.shortcut.clone(),
         shortcut_style: cfg.shortcut_style.clone(),
         shortcut_reformulate: cfg.shortcut_reformulate.clone(),
@@ -122,6 +124,7 @@ fn build_client(cfg: &PlumeConfig) -> GeminiClient {
             url: cfg.grammalecte_url.clone(),
             allow_cli: true,
         })
+        .with_local_spell(cfg.local_spell_enabled)
 }
 
 fn register_all_shortcuts(app: &AppHandle, state: &AppState, cfg: &PlumeConfig) {
@@ -180,6 +183,7 @@ fn update_config(
     languagetool_url: Option<String>,
     grammalecte_enabled: Option<bool>,
     grammalecte_url: Option<String>,
+    local_spell_enabled: Option<bool>,
     shortcut: Option<String>,
     shortcut_style: Option<String>,
     shortcut_reformulate: Option<String>,
@@ -220,6 +224,9 @@ fn update_config(
         }
         if let Some(v) = grammalecte_enabled {
             cfg.grammalecte_enabled = v;
+        }
+        if let Some(v) = local_spell_enabled {
+            cfg.local_spell_enabled = v;
         }
         if let Some(url) = grammalecte_url {
             let trimmed = url.trim();
@@ -435,6 +442,16 @@ fn check_local_typography(text: String, markup: MarkupFormat) -> ProcessResponse
 }
 
 #[tauri::command]
+async fn test_grammalecte(url: Option<String>) -> Result<plume_core::GrammalecteTestResult, String> {
+    let cfg = plume_core::GrammalecteConfig {
+        enabled: true,
+        url: url.unwrap_or_default(),
+        allow_cli: true,
+    };
+    Ok(plume_core::grammalecte::test_grammalecte_default(&cfg).await)
+}
+
+#[tauri::command]
 async fn check_update() -> Result<UpdateInfo, String> {
     check_for_updates().await.map_err(|e| e.to_string())
 }
@@ -601,6 +618,7 @@ pub fn run() {
             lookup_lexicon,
             generate_forgotten_word,
             check_local_typography,
+            test_grammalecte,
             check_update,
             download_update_and_quit,
             open_external_url,

@@ -270,15 +270,18 @@ pub enum ProviderId {
     #[serde(rename = "languagetool")]
     LanguageTool,
     Grammalecte,
+    #[serde(rename = "local_spell")]
+    LocalSpell,
     Mistral,
 }
 
 impl ProviderId {
-    pub const ALL: [ProviderId; 5] = [
+    pub const ALL: [ProviderId; 6] = [
         Self::Gemini,
         Self::Groq,
         Self::LanguageTool,
         Self::Grammalecte,
+        Self::LocalSpell,
         Self::Mistral,
     ];
 
@@ -288,25 +291,27 @@ impl ProviderId {
             Self::Groq => "Groq",
             Self::LanguageTool => "LanguageTool",
             Self::Grammalecte => "Grammalecte",
+            Self::LocalSpell => "Orthographe locale",
             Self::Mistral => "Mistral AI",
         }
     }
 }
 
-/// Chaîne par défaut : Gemini → Groq → LanguageTool (gratuit) → Grammalecte (local) → Mistral AI (payant, réservé en ultime secours).
+/// Chaîne par défaut : Gemini → Groq → LanguageTool (gratuit) → Grammalecte (local) → Orthographe locale (Rust) → Mistral AI (payant, ultime secours).
 pub fn default_provider_chain() -> Vec<ProviderId> {
     vec![
         ProviderId::Gemini,
         ProviderId::Groq,
         ProviderId::LanguageTool,
         ProviderId::Grammalecte,
+        ProviderId::LocalSpell,
         ProviderId::Mistral,
     ]
 }
 
 /// Normalise une chaîne personnalisée (supprime les doublons et ajoute tout fournisseur manquant).
 pub fn normalize_provider_chain(raw: &[ProviderId]) -> Vec<ProviderId> {
-    let mut out = Vec::with_capacity(5);
+    let mut out = Vec::with_capacity(6);
     for id in raw {
         if !out.contains(id) {
             out.push(*id);
@@ -419,6 +424,9 @@ pub struct PlumeConfig {
     /// Endpoint du serveur local Grammalecte (vide = http://127.0.0.1:8080/gc_text/fr).
     #[serde(default)]
     pub grammalecte_url: String,
+    /// Active le correcteur orthographique français natif en Rust (100 % hors-ligne, zéro dépendance).
+    #[serde(default = "default_true")]
+    pub local_spell_enabled: bool,
     /// Raccourci global pour capturer et corriger la sélection (mode strict).
     #[serde(default = "default_shortcut")]
     pub shortcut: String,
@@ -492,6 +500,7 @@ impl Default for PlumeConfig {
             languagetool_api_key: String::new(),
             grammalecte_enabled: true,
             grammalecte_url: String::new(),
+            local_spell_enabled: true,
             shortcut: default_shortcut(),
             shortcut_style: default_shortcut_style(),
             shortcut_reformulate: default_shortcut_reformulate(),

@@ -21,6 +21,7 @@ use crate::fallback::{
 };
 use crate::grammalecte::{check_grammalecte, GrammalecteConfig};
 use crate::languagetool::{apply_languagetool_matches, check_languagetool, LanguageToolConfig};
+use crate::spellcheck::check_local_spellcheck;
 
 enum ChainOutput {
     JsonText(String),
@@ -42,6 +43,7 @@ pub struct GeminiClient {
     fallback: FallbackConfig,
     languagetool: LanguageToolConfig,
     grammalecte: GrammalecteConfig,
+    local_spell_enabled: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -110,6 +112,7 @@ impl GeminiClient {
             fallback: FallbackConfig::default(),
             languagetool: LanguageToolConfig::default(),
             grammalecte: GrammalecteConfig::default(),
+            local_spell_enabled: true,
         }
     }
 
@@ -144,6 +147,11 @@ impl GeminiClient {
         self
     }
 
+    pub fn with_local_spell(mut self, enabled: bool) -> Self {
+        self.local_spell_enabled = enabled;
+        self
+    }
+
     pub fn has_api_key(&self) -> bool {
         !self.api_key.is_empty()
     }
@@ -158,7 +166,10 @@ impl GeminiClient {
             crate::types::TaskMode::Strict | crate::types::TaskMode::StyleCheck
         );
         self.has_any_api_key()
-            || (is_rule_mode && (self.languagetool.enabled || self.grammalecte.enabled))
+            || (is_rule_mode
+                && (self.languagetool.enabled
+                    || self.grammalecte.enabled
+                    || self.local_spell_enabled))
     }
 
     /// Exécute une correction, vérification de style ou reformulation via Gemini (ou secours Mistral / Groq / LanguageTool / Grammalecte).
@@ -563,6 +574,7 @@ Ne remplace JAMAIS ce mot par un autre, respecte strictement son sens réel, n'i
                 ProviderId::Groq => !self.fallback.groq_api_key.trim().is_empty(),
                 ProviderId::LanguageTool => self.languagetool.enabled && lt_ctx.is_some(),
                 ProviderId::Grammalecte => self.grammalecte.enabled && lt_ctx.is_some(),
+                ProviderId::LocalSpell => self.local_spell_enabled && lt_ctx.is_some(),
             })
             .collect();
 
@@ -934,6 +946,59 @@ Ne remplace JAMAIS ce mot par un autre, respecte strictement son sens réel, n'i
                             on_trace(&attempts);
                             failed_providers.push("Grammalecte");
                             errors.push(call_err.error.to_string());
+                        }
+                    }
+                }
+
+                ProviderId::LocalSpell => {
+                    let Some((raw_text, mode, preserve_markup)) = lt_ctx else {
+                        continue;
+                    };
+                    let idx = attempts.len();
+                    attempts.push(ProviderAttempt {
+                        provider: "Orthographe locale".to_string(),
+                        model: "dictionnaire Rust".to_string(),
+                        tier: tier_label.to_string(),
+                        attempt: 1,
+                        status: "trying".to_string(),
+                        code: None,
+                        elapsed_ms: 0,
+                        detail: String::new(),
+                    });
+                    on_trace(&attempts);
+                    let started = Instant::now();
+
+                    match check_local_spellcheck(raw_text, mode, preserve_markup) {
+                        Ok((result_text, changes)) => {
+                            attempts[idx].status = "ok".to_string();
+                            attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
+                            attempts[idx].detail = "OK (natif hors-ligne)".to_string();
+                            on_trace(&attempts);
+                            let warning = if !failed_providers.is_empty() {
+                                Some(format!(
+                                    "{} indisponible(s) : correction orthographique effectuée hors-ligne via le {tier_label} (Orthographe locale Rust).",
+                                    failed_providers.join(" / ")
+                                ))
+                            } else {
+                                None
+                            };
+                            return Ok((
+                                "local_spell:rust".to_string(),
+                                ChainOutput::LanguageTool {
+                                    result_text,
+                                    changes,
+                                },
+                                warning,
+                                attempts,
+                            ));
+                        }
+                        Err(err_msg) => {
+                            attempts[idx].status = "error".to_string();
+                            attempts[idx].elapsed_ms = started.elapsed().as_millis() as u64;
+                            attempts[idx].detail = err_msg.clone();
+                            on_trace(&attempts);
+                            failed_providers.push("Orthographe locale");
+                            errors.push(err_msg);
                         }
                     }
                 }

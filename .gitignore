@@ -30,3 +30,6 @@ Thumbs.db
 *.msi
 *.exe
 *.app
+
+# Local handoff notes
+HANDOFF.md

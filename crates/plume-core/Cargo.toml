@@ -17,3 +17,5 @@ tower-http.workspace = true
 regex.workspace = true
 similar.workspace = true
 dirs.workspace = true
+spellbook.workspace = true
+flate2.workspace = true

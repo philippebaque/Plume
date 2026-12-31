@@ -10,7 +10,7 @@ members = [
 default-members = ["crates/plume-core", "crates/plume-web"]
 
 [workspace.package]
-version = "0.9.0"
+version = "0.9.1"
 edition = "2021"
 license = "MIT"
 authors = ["Philippe BAQUE <philippe@baque.fr>"]
@@ -26,3 +26,5 @@ tower-http = { version = "0.6", features = ["cors"] }
 regex = "1"
 similar = "2"
 dirs = "6"
+spellbook = "0.4"
+flate2 = "1"

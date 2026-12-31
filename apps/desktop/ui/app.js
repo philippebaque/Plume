@@ -5,8 +5,8 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.9.0",
-    release_date: "2026-12-30",
+    version: "0.9.1",
+    release_date: "2026-12-31",
     author: "Philippe BAQUE - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
   };
@@ -99,7 +99,7 @@
     };
   }
 
-  const DEFAULT_PROVIDER_CHAIN = ["gemini", "groq", "languagetool", "grammalecte", "mistral"];
+  const DEFAULT_PROVIDER_CHAIN = ["gemini", "groq", "languagetool", "grammalecte", "local_spell", "mistral"];
 
   const GEMINI_MODEL_OPTIONS = [
     { id: "gemini-3.5-flash-lite", short: "3.5-flash-lite" },
@@ -129,6 +129,11 @@
       name: "Grammalecte",
       short: "Grammalecte",
       desc: "Local hors-ligne · strict & style",
+    },
+    local_spell: {
+      name: "Orthographe locale",
+      short: "Ortho locale",
+      desc: "Rust natif hors-ligne · zéro dépendance",
     },
     mistral: {
       name: "Mistral AI",
@@ -250,6 +255,9 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     cfgLtUrl: document.getElementById("cfg-lt-url"),
     cfgGrammalecteEnabled: document.getElementById("cfg-grammalecte-enabled"),
     cfgGrammalecteUrl: document.getElementById("cfg-grammalecte-url"),
+    btnTestGrammalecte: document.getElementById("btn-test-grammalecte"),
+    grammalecteTestStatus: document.getElementById("grammalecte-test-status"),
+    cfgLocalSpellEnabled: document.getElementById("cfg-local-spell-enabled"),
     cfgShortcut: document.getElementById("cfg-shortcut"),
     cfgShortcutStyle: document.getElementById("cfg-shortcut-style"),
     cfgShortcutReformulate: document.getElementById("cfg-shortcut-reformulate"),
@@ -313,6 +321,9 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     }
     if (p.startsWith("grammalecte:")) {
       return "Grammalecte";
+    }
+    if (p.startsWith("local_spell:")) {
+      return "Ortho locale";
     }
     if (p === "local:typographie") {
       return "Typo locale";
@@ -409,6 +420,10 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         : id === "grammalecte"
         ? st.ok
           ? "Local"
+          : "Inactif"
+        : id === "local_spell"
+        ? st.ok
+          ? "Natif"
           : "Inactif"
         : id === "languagetool"
         ? st.ok
@@ -1386,6 +1401,16 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         ? { text: "Local / hors-ligne (sans clé)", ok: true }
         : { text: isWebMode ? "Désactivé (desktop / serveur local)" : "Désactivé", ok: false };
     }
+    if (id === "local_spell") {
+      const enabled = cfg
+        ? cfg.local_spell_enabled !== false
+        : el.cfgLocalSpellEnabled
+        ? el.cfgLocalSpellEnabled.checked
+        : true;
+      return enabled
+        ? { text: "Dictionnaire français Rust intégré", ok: true }
+        : { text: "Désactivé", ok: false };
+    }
     if (!cfg) return { text: PROVIDER_META[id]?.desc || "", ok: false };
     if (id === "gemini") {
       return cfg.has_api_key
@@ -1481,11 +1506,14 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
 
     el.footerMissingKeys.classList.remove("hidden");
     if (missing.length === 0) {
-      const localCount = (cfg.languagetool_enabled !== false ? 1 : 0) + (cfg.grammalecte_enabled !== false ? 1 : 0);
+      const localCount =
+        (cfg.languagetool_enabled !== false ? 1 : 0) +
+        (cfg.grammalecte_enabled !== false ? 1 : 0) +
+        (cfg.local_spell_enabled !== false ? 1 : 0);
       const activeTotal = 3 + localCount;
       el.footerMissingKeys.innerHTML =
         '<span class="footer-sep" aria-hidden="true">·</span>' +
-        `<span class="footer-keys-ok" title="Gemini, Groq, LanguageTool, Grammalecte et Mistral AI">✓ ${activeTotal}/5 moteurs actifs</span>`;
+        `<span class="footer-keys-ok" title="Gemini, Groq, LanguageTool, Grammalecte, Orthographe locale et Mistral AI">✓ ${activeTotal}/6 moteurs actifs</span>`;
       return;
     }
 
@@ -1644,6 +1672,9 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       if (el.cfgGrammalecteUrl) {
         el.cfgGrammalecteUrl.value = cfg.grammalecte_url || "";
       }
+      if (el.cfgLocalSpellEnabled) {
+        el.cfgLocalSpellEnabled.checked = cfg.local_spell_enabled !== false;
+      }
       el.cfgKeyStatus.classList.toggle("key-ok", Boolean(cfg.has_api_key));
       el.cfgKeyStatus.textContent = cfg.has_api_key
         ? `✓ Clé enregistrée (${cfg.api_key_masked}). Laissez ce champ vide pour la conserver.`
@@ -1698,6 +1729,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       ltUrl: el.cfgLtUrl ? el.cfgLtUrl.value : "",
       grammalecteEnabled: el.cfgGrammalecteEnabled ? el.cfgGrammalecteEnabled.checked : true,
       grammalecteUrl: el.cfgGrammalecteUrl ? el.cfgGrammalecteUrl.value : "",
+      localSpellEnabled: el.cfgLocalSpellEnabled ? el.cfgLocalSpellEnabled.checked : true,
       mistralKey: el.cfgMistralKey ? el.cfgMistralKey.value : "",
       mistralModel: el.cfgMistralModel ? el.cfgMistralModel.value : "",
       shortcut: el.cfgShortcut ? el.cfgShortcut.value : "",
@@ -1983,6 +2015,48 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     });
   }
 
+  if (el.cfgLocalSpellEnabled) {
+    el.cfgLocalSpellEnabled.addEventListener("change", () => {
+      if (lastConfigSummary) {
+        lastConfigSummary.local_spell_enabled = el.cfgLocalSpellEnabled.checked;
+      }
+      renderProviderChainEditor();
+      refreshSettingsDirty();
+    });
+  }
+
+  if (el.btnTestGrammalecte) {
+    el.btnTestGrammalecte.addEventListener("click", async () => {
+      if (!isTauri) {
+        if (el.grammalecteTestStatus) {
+          el.grammalecteTestStatus.textContent = "Test disponible uniquement dans l’application desktop.";
+        }
+        return;
+      }
+      el.btnTestGrammalecte.disabled = true;
+      if (el.grammalecteTestStatus) {
+        el.grammalecteTestStatus.classList.remove("key-ok");
+        el.grammalecteTestStatus.textContent = "Test de Grammalecte en cours…";
+      }
+      try {
+        const res = await invoke("test_grammalecte", {
+          url: el.cfgGrammalecteUrl ? el.cfgGrammalecteUrl.value.trim() : "",
+        });
+        if (el.grammalecteTestStatus) {
+          el.grammalecteTestStatus.classList.toggle("key-ok", Boolean(res && res.ok));
+          el.grammalecteTestStatus.textContent = (res && res.ok ? "✓ " : "⚠ ") + (res?.detail || "");
+        }
+      } catch (err) {
+        if (el.grammalecteTestStatus) {
+          el.grammalecteTestStatus.classList.remove("key-ok");
+          el.grammalecteTestStatus.textContent = `Erreur de test : ${err}`;
+        }
+      } finally {
+        el.btnTestGrammalecte.disabled = false;
+      }
+    });
+  }
+
   const btnWebClearKeys = document.getElementById("btn-web-clear-keys");
   if (btnWebClearKeys) {
     btnWebClearKeys.addEventListener("click", () => {
@@ -2077,6 +2151,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         languagetoolUrl: el.cfgLtUrl ? el.cfgLtUrl.value.trim() : "",
         grammalecteEnabled: el.cfgGrammalecteEnabled ? el.cfgGrammalecteEnabled.checked : true,
         grammalecteUrl: el.cfgGrammalecteUrl ? el.cfgGrammalecteUrl.value.trim() : "",
+        localSpellEnabled: el.cfgLocalSpellEnabled ? el.cfgLocalSpellEnabled.checked : true,
         shortcut: el.cfgShortcut.value.trim(),
         shortcutStyle: el.cfgShortcutStyle.value.trim(),
         shortcutReformulate: el.cfgShortcutReformulate.value.trim(),
