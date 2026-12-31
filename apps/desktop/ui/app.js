@@ -2967,11 +2967,63 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       });
     };
 
+    const renderDictSourcesFooter = (term, providerLabel) => {
+      const enc = encodeURIComponent(String(term || "").trim().toLowerCase());
+      const list = [
+        { name: "Larousse", note: "Dictionnaire de français", url: `https://www.larousse.fr/dictionnaires/francais/${enc}` },
+        { name: "Le Robert", note: "Dico en ligne", url: `https://dictionnaire.lerobert.com/definition/${enc}` },
+        { name: "CNRTL / TLFi", note: "Trésor de la langue française", url: `https://www.cnrtl.fr/definition/${enc}` },
+        { name: "Wiktionnaire", note: "Collaboratif francophone", url: `https://fr.wiktionary.org/wiki/${enc}` },
+        { name: "Académie française", note: "9e édition", url: `https://www.dictionnaire-academie.fr/article/${enc}` },
+      ];
+      return `
+        <footer class="dict-sources-box">
+          <div class="dict-sources-head">Sources &amp; vérification</div>
+          <div class="dict-sources-links">
+            ${list
+              .map(
+                (s) =>
+                  `<a class="dict-source-link" href="${escLex(s.url)}" data-dict-url="${escLex(s.url)}" title="Vérifier « ${escLex(term)} » sur ${escLex(s.name)}">
+                    <span>${escLex(s.name)}</span>
+                    ${s.note ? `<span class="dict-source-note">· ${escLex(s.note)}</span>` : ""}
+                    <span aria-hidden="true">↗</span>
+                  </a>`
+              )
+              .join("")}
+          </div>
+          ${
+            providerLabel
+              ? `<p class="dict-sources-note">Vérification / synthèse par ${escLex(providerLabel)}. Consultez les liens ci-dessus pour vérifier l’entrée dans les dictionnaires français de référence.</p>`
+              : ""
+          }
+        </footer>
+      `;
+    };
+    const bindDictUrls = () => {
+      lexEl.result.querySelectorAll("[data-dict-url]").forEach((link) => {
+        link.addEventListener("click", async (e) => {
+          e.preventDefault();
+          const url = link.dataset.dictUrl;
+          if (!url || !url.startsWith("https://")) return;
+          if (isTauri) {
+            try {
+              await invoke("open_external_url", { url });
+            } catch (err) {
+              showError(String(err));
+            }
+          } else {
+            window.open(url, "_blank", "noopener");
+          }
+        });
+      });
+    };
+
     if (resp.kind === "dictionary") {
       const d = resp.dictionary;
       if (!d || !d.senses || d.senses.length === 0) {
-        lexEl.result.innerHTML = `<div class="lex-summary-bar">${escLex(resp.summary || "Aucune définition disponible pour ce terme.")}${renderDidYouMeanHtml()}</div>`;
+        lexEl.result.innerHTML = `<div class="lex-summary-bar">${escLex(resp.summary || "Aucune définition disponible pour ce terme.")}${renderDidYouMeanHtml()}</div>${renderDictSourcesFooter(resp.word, resp.provider || "")}`;
         bindDidYouMean();
+        bindDictUrls();
         syncLexEmptyState();
         return;
       }
@@ -3053,23 +3105,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         </article>
       `;
 
-      lexEl.result.querySelectorAll("[data-dict-url]").forEach((link) => {
-        link.addEventListener("click", async (e) => {
-          e.preventDefault();
-          const url = link.dataset.dictUrl;
-          if (!url || !url.startsWith("https://")) return;
-          if (isTauri) {
-            try {
-              await invoke("open_external_url", { url });
-            } catch (err) {
-              showError(String(err));
-            }
-          } else {
-            window.open(url, "_blank", "noopener");
-          }
-        });
-      });
-
+      bindDictUrls();
       syncLexEmptyState();
       return;
     }
