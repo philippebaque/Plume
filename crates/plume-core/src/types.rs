@@ -79,7 +79,7 @@ impl ReformulationTone {
 }
 
 /// Catégorie d'une correction effectuée.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ChangeCategory {
     Orthographe,
@@ -91,16 +91,21 @@ pub enum ChangeCategory {
     PhraseLongue,
     VoixPassive,
     Lourdeur,
+    #[default]
     Autre,
 }
 
 /// Une correction ou remarque individuelle.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct CorrectionItem {
     pub original: String,
     pub corrected: String,
+    #[serde(default)]
     pub category: ChangeCategory,
     pub reason: String,
+    /// Astuce mnémotechnique courte à la Bescherelle (optionnelle).
+    #[serde(default)]
+    pub tip: String,
 }
 
 /// Une proposition de reformulation.

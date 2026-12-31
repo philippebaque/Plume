@@ -55,6 +55,7 @@ fn fix_visible_chunk(input: &str) -> (String, Vec<CorrectionItem>) {
             corrected: repl.clone(),
             category: ChangeCategory::Typographie,
             reason: "Guillemets français avec espaces insécables".to_string(),
+            tip: String::new(),
         });
         repl
     });
@@ -73,6 +74,7 @@ fn fix_visible_chunk(input: &str) -> (String, Vec<CorrectionItem>) {
                 corrected: repl.clone(),
                 category: ChangeCategory::Typographie,
                 reason: "Suppression d'espaces multiples".to_string(),
+                tip: String::new(),
             });
             repl
         });
@@ -99,6 +101,7 @@ fn fix_visible_chunk(input: &str) -> (String, Vec<CorrectionItem>) {
             reason: format!(
                 "Ajout d'espace fine insécable avant la ponctuation haute ({count_narrow} occurrence(s))"
             ),
+            tip: String::new(),
         });
     }
     out = next.into_owned();
@@ -120,6 +123,7 @@ fn fix_visible_chunk(input: &str) -> (String, Vec<CorrectionItem>) {
             reason: format!(
                 "Ajout d'espace insécable avant les deux-points ({count_colon} occurrence(s))"
             ),
+            tip: String::new(),
         });
     }
     out = next.into_owned();
@@ -135,6 +139,7 @@ fn fix_visible_chunk(input: &str) -> (String, Vec<CorrectionItem>) {
                     corrected: target.clone(),
                     category: ChangeCategory::Typographie,
                     reason: "Espace insécable après le guillemet ouvrant «".to_string(),
+                    tip: String::new(),
                 });
             }
             target
@@ -151,6 +156,7 @@ fn fix_visible_chunk(input: &str) -> (String, Vec<CorrectionItem>) {
                     corrected: target.clone(),
                     category: ChangeCategory::Typographie,
                     reason: "Espace insécable avant le guillemet fermant »".to_string(),
+                    tip: String::new(),
                 });
             }
             target
@@ -167,6 +173,7 @@ fn fix_visible_chunk(input: &str) -> (String, Vec<CorrectionItem>) {
                 corrected: repl.clone(),
                 category: ChangeCategory::Ponctuation,
                 reason: "Espace manquante après une virgule".to_string(),
+                tip: String::new(),
             });
             repl
         })

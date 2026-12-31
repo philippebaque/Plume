@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.9.1",
+    version: "0.9.2",
     release_date: "2026-12-31",
     author: "Philippe BAQUÉ - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -210,6 +210,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     notebookBody: document.getElementById("notebook-body"),
     btnCloseNotebook: document.getElementById("btn-close-notebook"),
     btnResetNotebook: document.getElementById("btn-reset-notebook"),
+    nbTabErrors: document.getElementById("nb-tab-errors"),
+    nbTabReflex: document.getElementById("nb-tab-reflex"),
     wotdBadge: document.getElementById("wotd-badge"),
     changesList: document.getElementById("changes-list"),
     reformsList: document.getElementById("reforms-list"),
@@ -986,6 +988,12 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
               : ["repetition", "phrase_longue", "voix_passive", "lourdeur"].includes(c.category)
               ? "cat-badge warn"
               : "cat-badge";
+          const reflex = matchReflexCard(c);
+          const showBescherelle = c.category === "conjugaison" || c.category === "grammaire";
+          const bescherelleUrl =
+            c.category === "conjugaison"
+              ? `https://bescherelle.com/conjugueur/`
+              : `https://bescherelle.com/`;
           return `
             <article class="item-card">
               <div class="item-head">
@@ -997,6 +1005,15 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
                 <span class="diff-ins">${escapeHtml(c.corrected)}</span>
               </div>
               <p class="item-reason">${escapeHtml(c.reason)}</p>
+              ${c.tip ? `<p class="item-tip"><strong>Astuce :</strong> ${escapeHtml(c.tip)}</p>` : ""}
+              ${
+                reflex || showBescherelle
+                  ? `<div class="item-links">
+                      ${reflex ? `<button type="button" class="ghost-btn" data-open-reflex="${escapeHtml(reflex.id)}" style="padding:2px 7px;font-size:11px;">Fiche réflexe : ${escapeHtml(reflex.title)}</button>` : ""}
+                      ${showBescherelle ? `<a href="${bescherelleUrl}" class="bescherelle-link" data-external-url="${bescherelleUrl}">Bescherelle ↗</a>` : ""}
+                    </div>`
+                  : ""
+              }
             </article>
           `;
         })
@@ -1021,6 +1038,12 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         .join("");
 
       el.changesList.innerHTML = figureCards + changeCards;
+      el.changesList.querySelectorAll("[data-open-reflex]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openNotebook("reflex", btn.dataset.openReflex || "");
+        });
+      });
       el.changesList.querySelectorAll("[data-open-figure-card]").forEach((card) => {
         const trigger = () => {
           const item = styleFigures[Number(card.dataset.openFigureCard)];
@@ -3074,6 +3097,12 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       lexEl.result.querySelectorAll("[data-copy-tense]").forEach((btn) => {
         btn.addEventListener("click", () => copyText(btn.dataset.copyTense));
       });
+      const conjUrl = `https://bescherelle.com/conjugueur/${encodeURIComponent((c.infinitive || resp.word || "").toLowerCase())}`;
+      const footerLink = document.createElement("div");
+      footerLink.className = "lex-summary-bar";
+      footerLink.style.marginTop = "12px";
+      footerLink.innerHTML = `<a href="${conjUrl}" class="bescherelle-link" data-external-url="${conjUrl}">Vérifier sur Bescherelle Conjugueur ↗</a>`;
+      lexEl.result.appendChild(footerLink);
       syncLexEmptyState();
       return;
     }
@@ -3948,10 +3977,35 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   }
 
   // =========================================================================
-  // Pédagogie : Carnet de fautes récurrentes + Badge « Mot du jour »
+  // Pédagogie : Carnet de fautes récurrentes + 15 Fiches réflexes + Mot du jour
   // =========================================================================
   const NOTEBOOK_KEY = "plume-mistake-notebook";
   const WOTD_DATE_KEY = "plume-wotd-date";
+  let notebookTab = "errors";
+  let highlightedReflexId = "";
+
+  const REFLEX_CARDS = [
+    { id: "a_à", title: "à / a", rule: "« a » est le verbe avoir ; « à » est une préposition.", tip: "Remplacer par « avait » : si ça marche, c’est « a » sans accent.", match: /\b[aà]\b/i },
+    { id: "ce_se", title: "ce / se", rule: "« ce » précède un nom ou un verbe être ; « se » précède un verbe pronominal.", tip: "« se » peut se remplacer par « me / te » (je me souviens).", match: /\b(ce|se)\b/i },
+    { id: "ces_ses", title: "ces / ses", rule: "« ces » montre (démonstratif) ; « ses » marque la possession.", tip: "Passer au singulier : « ce/cet/cette » → ces ; « son/sa » → ses.", match: /\b(ces|ses)\b/i },
+    { id: "cest_sest", title: "c’est / s’est", rule: "« c’est » = cela est ; « s’est » appartient à un verbe pronominal.", tip: "Remplacer par « cela est » (c’est) ou « je me suis » (s’est).", match: /\b(c['’]est|s['’]est)\b/i },
+    { id: "on_ont", title: "on / ont", rule: "« on » est pronom sujet ; « ont » est le verbe avoir au pluriel.", tip: "Remplacer par « avaient » (ont) ou « il » (on).", match: /\b(on|ont)\b/i },
+    { id: "son_sont", title: "son / sont", rule: "« son » est déterminant possessif ; « sont » est le verbe être.", tip: "Remplacer par « étaient » (sont) ou « mon » (son).", match: /\b(son|sont)\b/i },
+    { id: "ou_où", title: "ou / où", rule: "« ou » indique le choix ; « où » indique le lieu ou le temps.", tip: "Remplacer par « ou bien » : si oui, pas d’accent.", match: /\b(ou|où)\b/i },
+    { id: "et_est", title: "et / est", rule: "« et » relie deux mots ; « est » est le verbe être.", tip: "Remplacer par « était » (est) ou « et puis » (et).", match: /\b(et|est)\b/i },
+    { id: "er_e", title: "Infinitif -er / participe -é", rule: "« -er » marque l’infinitif ; « -é » marque le participe passé.", tip: "Remplacer par « vendre » (-er) ou « vendu » (-é).", match: /(er|é|ée|és|ées)$/i },
+    { id: "pp_avoir", title: "Participe passé avec avoir", rule: "Il s’accorde uniquement avec le COD si celui-ci est placé avant le verbe.", tip: "Poser la question « quoi ? » après le verbe : si la réponse est avant, accorder.", match: /participe|avoir/i },
+    { id: "pp_etre", title: "Participe passé avec être", rule: "Il s’accorde toujours en genre et en nombre avec le sujet.", tip: "Repérer qui fait/subit l’action : « Elles sont parties ».", match: /participe|être/i },
+    { id: "tout_tous", title: "tout / tous / toute(s)", rule: "Devant un nom : accord en genre/nombre ; devant un adjectif : « tout » est souvent invariable (sauf féminin + consonne).", tip: "« Tous les jours », « toute la journée », « tout contents ».", match: /\b(tout|tous|toute|toutes)\b/i },
+    { id: "quelque", title: "quelque / quel que", rule: "« quelque » (en un mot) devant un nom ou adverbe (= environ) ; « quel que » (en deux mots) devant un verbe au subjonctif.", tip: "Devant « soit / soient / puisse », écrire « quel(le)(s) que » en 2 mots.", match: /quel\s?que/i },
+    { id: "leur_leurs", title: "leur / leurs", rule: "Devant un verbe, « leur » est toujours invariable ; devant un nom, il prend un « s » au pluriel.", tip: "« Je leur parle » (invariable) vs « leurs livres » (pluriel).", match: /\bleurs?\b/i },
+    { id: "rappeler", title: "se rappeler / se souvenir de", rule: "On dit « se rappeler quelque chose » (sans « de ») et « se souvenir de quelque chose ».", tip: "Ne jamais dire « je me rappelle de ».", match: /rappell?e/i },
+  ];
+
+  function matchReflexCard(c) {
+    const hay = `${c.original || ""} ${c.corrected || ""} ${c.reason || ""}`;
+    return REFLEX_CARDS.find((card) => card.match.test(hay)) || null;
+  }
 
   function todayIsoDate() {
     const d = new Date();
@@ -4038,6 +4092,38 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
 
   function renderNotebook() {
     if (!el.notebookBody) return;
+    if (el.nbTabErrors) {
+      el.nbTabErrors.classList.toggle("active", notebookTab === "errors");
+      el.nbTabErrors.setAttribute("aria-selected", String(notebookTab === "errors"));
+    }
+    if (el.nbTabReflex) {
+      el.nbTabReflex.classList.toggle("active", notebookTab === "reflex");
+      el.nbTabReflex.setAttribute("aria-selected", String(notebookTab === "reflex"));
+    }
+    if (el.btnResetNotebook) {
+      el.btnResetNotebook.classList.toggle("hidden", notebookTab !== "errors");
+    }
+
+    if (notebookTab === "reflex") {
+      el.notebookBody.innerHTML = `
+        <div class="notebook-list">
+          ${REFLEX_CARDS.map(
+            (card) => `
+            <article class="reflex-card ${highlightedReflexId === card.id ? "is-highlighted" : ""}" id="reflex-${escapeHtml(card.id)}">
+              <div class="reflex-title">${escapeHtml(card.title)}</div>
+              <div class="reflex-rule">${escapeHtml(card.rule)}</div>
+              <div class="reflex-tip"><strong>Astuce :</strong> ${escapeHtml(card.tip)}</div>
+            </article>`
+          ).join("")}
+        </div>
+      `;
+      if (highlightedReflexId) {
+        const target = document.getElementById(`reflex-${highlightedReflexId}`);
+        if (target) target.scrollIntoView({ block: "nearest" });
+      }
+      return;
+    }
+
     const data = loadMistakeNotebook();
     const entries = Object.values(data.items || {}).sort((a, b) => b.count - a.count);
     if (entries.length === 0) {
@@ -4088,11 +4174,13 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     `;
   }
 
-  function openNotebook() {
+  function openNotebook(tab = "errors", reflexId = "") {
     if (isSettingsOpen() && settingsDirty) {
-      requestCloseSettings(() => openNotebook());
+      requestCloseSettings(() => openNotebook(tab, reflexId));
       return;
     }
+    notebookTab = tab;
+    highlightedReflexId = reflexId;
     forceCloseSettings();
     closeHelp();
     closeLexicon();
@@ -4111,7 +4199,20 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     el.notebookBackdrop.setAttribute("aria-hidden", "true");
   }
 
-  if (el.btnNotebook) el.btnNotebook.addEventListener("click", openNotebook);
+  if (el.btnNotebook) el.btnNotebook.addEventListener("click", () => openNotebook("errors", ""));
+  if (el.nbTabErrors) {
+    el.nbTabErrors.addEventListener("click", () => {
+      notebookTab = "errors";
+      highlightedReflexId = "";
+      renderNotebook();
+    });
+  }
+  if (el.nbTabReflex) {
+    el.nbTabReflex.addEventListener("click", () => {
+      notebookTab = "reflex";
+      renderNotebook();
+    });
+  }
   if (el.btnCloseNotebook) el.btnCloseNotebook.addEventListener("click", closeNotebook);
   if (el.btnResetNotebook) {
     el.btnResetNotebook.addEventListener("click", () => {

@@ -216,6 +216,7 @@ pub fn check_local_spellcheck(
                     category: ChangeCategory::Orthographe,
                     reason: "Correction orthographique locale (dictionnaire français intégré)."
                         .to_string(),
+                    tip: String::new(),
                 });
             }
             TaskMode::StyleCheck => {
@@ -227,6 +228,7 @@ pub fn check_local_spellcheck(
                     category: ChangeCategory::Orthographe,
                     reason: "Orthographe incertaine détectée par le dictionnaire local."
                         .to_string(),
+                    tip: String::new(),
                 });
             }
             TaskMode::Reformulate => {}

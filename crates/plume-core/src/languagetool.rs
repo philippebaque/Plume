@@ -222,6 +222,7 @@ pub fn apply_languagetool_matches(
                             corrected: repl,
                             category,
                             reason: short_msg.to_string(),
+                            tip: String::new(),
                         });
                     }
                 }
@@ -240,6 +241,7 @@ pub fn apply_languagetool_matches(
                         corrected: suggestion.to_string(),
                         category,
                         reason: short_msg.to_string(),
+                        tip: String::new(),
                     });
                 }
             }

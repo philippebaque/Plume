@@ -225,6 +225,7 @@ pub fn apply_grammalecte_response(
                             corrected: repl,
                             category,
                             reason: msg,
+                            tip: String::new(),
                         });
                     }
                 }
@@ -243,6 +244,7 @@ pub fn apply_grammalecte_response(
                         corrected: suggestion.to_string(),
                         category,
                         reason: msg,
+                        tip: String::new(),
                     });
                 }
             }

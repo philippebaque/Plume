@@ -274,6 +274,7 @@ impl GeminiClient {
                         ch.original = crate::lexicon::decode_html_entities(&ch.original);
                         ch.corrected = crate::lexicon::decode_html_entities(&ch.corrected);
                         ch.reason = crate::lexicon::decode_html_entities(&ch.reason);
+                        ch.tip = crate::lexicon::decode_html_entities(&ch.tip);
                     }
                     for rf in &mut payload.reformulations {
                         rf.label = crate::lexicon::decode_html_entities(&rf.label);
