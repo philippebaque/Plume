@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.9.5",
+    version: "0.9.6",
     release_date: "2026-12-31",
     author: "Philippe BAQUÉ - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -197,6 +197,8 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   // DOM refs
   const el = {
     input: document.getElementById("input-text"),
+    btnHistory: document.getElementById("btn-history"),
+    historyMenu: document.getElementById("history-menu"),
     inputStats: document.getElementById("input-stats"),
     resultStats: document.getElementById("result-stats"),
     outputEmpty: document.getElementById("output-empty"),
@@ -1252,6 +1254,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       showError("Saisissez ou collez d’abord un texte à vérifier.");
       return;
     }
+    saveInputHistory(text, "typo");
     clearBanners();
     setLoading(true);
     try {
@@ -1356,6 +1359,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       showError("Saisissez ou collez d’abord un texte à corriger.");
       return;
     }
+    saveInputHistory(text, currentMode);
     clearBanners();
     setLoading(true);
     renderProviderTrace("main", [initialTryingEntry()]);
@@ -2564,6 +2568,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       closeEnginePicker();
+      closeHistoryMenu();
       if (isSettingsOpen()) {
         if (el.settingsUnsavedAlert && !el.settingsUnsavedAlert.classList.contains("hidden")) {
           hideUnsavedAlert();
@@ -4312,6 +4317,128 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
   }
 
   initWordOfTheDay();
+
+  // =========================================================================
+  // Historique des 10 derniers textes originaux
+  // =========================================================================
+  const INPUT_HISTORY_KEY = "plume-input-history";
+
+  function loadInputHistory() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(INPUT_HISTORY_KEY) || "[]");
+      return Array.isArray(raw) ? raw : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveInputHistory(text, mode) {
+    const clean = String(text || "");
+    if (!clean.trim()) return;
+    const prev = loadInputHistory().filter((item) => item && item.text !== clean);
+    const next = [{ text: clean, mode: mode || "strict", ts: Date.now() }, ...prev].slice(0, 10);
+    try {
+      localStorage.setItem(INPUT_HISTORY_KEY, JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function closeHistoryMenu() {
+    if (!el.historyMenu || !el.btnHistory) return;
+    el.historyMenu.classList.add("hidden");
+    el.btnHistory.setAttribute("aria-expanded", "false");
+  }
+
+  function renderHistoryMenu() {
+    if (!el.historyMenu) return;
+    const list = loadInputHistory();
+    if (list.length === 0) {
+      el.historyMenu.innerHTML =
+        '<div class="history-head"><span>10 derniers textes</span></div><div style="padding:10px;font-size:12px;color:var(--ink-soft);">Aucun texte mémorisé pour l’instant.</div>';
+      return;
+    }
+    el.historyMenu.innerHTML = `
+      <div class="history-head">
+        <span>10 derniers textes (${list.length})</span>
+        <button type="button" id="btn-clear-history" class="ghost-btn" style="padding:1px 6px;font-size:11px;">Vider</button>
+      </div>
+      ${list
+        .map((item, idx) => {
+          const singleLine = String(item.text || "").replace(/\s+/g, " ").trim();
+          const words = singleLine ? singleLine.split(" ").length : 0;
+          const modeLabel =
+            item.mode === "style_check"
+              ? "Style"
+              : item.mode === "reformulate"
+              ? "Reformuler"
+              : item.mode === "typo"
+              ? "Typo locale"
+              : "Correction";
+          return `
+            <button type="button" class="history-item" role="menuitem" data-history-idx="${idx}">
+              <span class="history-item-preview">${escapeHtml(singleLine)}</span>
+              <span class="history-item-meta">${modeLabel} · ${words} mot${words > 1 ? "s" : ""}</span>
+            </button>
+          `;
+        })
+        .join("")}
+    `;
+    const clearBtn = document.getElementById("btn-clear-history");
+    if (clearBtn) {
+      clearBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        try {
+          localStorage.removeItem(INPUT_HISTORY_KEY);
+        } catch {
+          /* ignore */
+        }
+        renderHistoryMenu();
+        showToast("Historique vidé");
+      });
+    }
+    el.historyMenu.querySelectorAll("[data-history-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const entry = list[Number(btn.dataset.historyIdx)];
+        if (entry && typeof entry.text === "string") {
+          el.input.value = entry.text;
+          updateInputStats();
+          closeHistoryMenu();
+          el.input.focus();
+        }
+      });
+    });
+  }
+
+  if (el.btnHistory) {
+    el.btnHistory.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!el.historyMenu) return;
+      const isHidden = el.historyMenu.classList.contains("hidden");
+      if (isHidden) {
+        renderHistoryMenu();
+        el.historyMenu.classList.remove("hidden");
+        const rect = el.btnHistory.getBoundingClientRect();
+        if (rect.right < 330) {
+          el.historyMenu.style.left = "0";
+          el.historyMenu.style.right = "auto";
+        } else {
+          el.historyMenu.style.left = "auto";
+          el.historyMenu.style.right = "0";
+        }
+        el.btnHistory.setAttribute("aria-expanded", "true");
+      } else {
+        closeHistoryMenu();
+      }
+    });
+  }
+  document.addEventListener("click", (e) => {
+    if (el.historyMenu && !el.historyMenu.classList.contains("hidden")) {
+      if (!el.historyMenu.contains(e.target) && e.target !== el.btnHistory) {
+        closeHistoryMenu();
+      }
+    }
+  });
 
   // =========================================================================
   // Guide hors-ligne « Figures de style » (14 figures, 4 familles, sources)

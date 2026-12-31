@@ -174,6 +174,10 @@
         <div class="pane-header">
           <span class="pane-label">Texte original</span>
           <div class="pane-tools">
+            <div class="history-wrap">
+              <button id="btn-history" class="ghost-btn" type="button" aria-haspopup="true" aria-expanded="false" title="Retrouver les 10 derniers textes originaux">Historique ▾</button>
+              <div id="history-menu" class="history-menu hidden" role="menu" aria-label="10 derniers textes originaux"></div>
+            </div>
             <button id="btn-paste" class="ghost-btn" title="Coller le contenu du presse-papiers">Coller</button>
             <button id="btn-sample" class="ghost-btn" title="Charger un exemple avec fautes et balisage">Exemple</button>
             <button id="btn-clear" class="ghost-btn" title="Effacer le texte">Effacer</button>
@@ -276,7 +280,7 @@
 
     <!-- Pied de page discret : version, date, auteur et clés API manquantes -->
     <footer class="app-footer">
-      <span id="footer-version">Plume v0.9.5 · 2026-12-31</span>
+      <span id="footer-version">Plume v0.9.6 · 2026-12-31</span>
       <span class="footer-sep" aria-hidden="true">·</span>
       <span id="footer-author">Philippe BAQUÉ - philippe@baque.fr · © 2026</span>
       <span id="footer-missing-keys" class="footer-keys-wrap hidden" aria-live="polite"></span>
@@ -505,7 +509,7 @@
 
           <div class="update-box">
             <div class="update-box-row">
-              <span id="settings-update-status" class="field-hint">Version actuelle : v0.9.5 (2026-12-31)</span>
+              <span id="settings-update-status" class="field-hint">Version actuelle : v0.9.6 (2026-12-31)</span>
               <button id="btn-settings-check-update" type="button" class="secondary-btn compact-btn">Vérifier</button>
             </div>
           </div>
@@ -565,9 +569,9 @@
         </section>
 
         <section class="help-section">
-          <h3>Ordre de priorité personnalisable &amp; moteur forcé (v0.9.5)</h3>
+          <h3>Ordre de priorité personnalisable &amp; moteur forcé (v0.9.6)</h3>
           <p>
-            Puisque Mistral AI est devenu payant, <strong>Plume v0.9.5</strong> utilise par défaut la chaîne gratuite-d’abord
+            Puisque Mistral AI est devenu payant, <strong>Plume v0.9.6</strong> utilise par défaut la chaîne gratuite-d’abord
             <strong>Gemini → Groq → LanguageTool → Grammalecte → Mistral AI</strong>. Tout moteur sans clé API (ou non applicable au mode demandé)
             est sauté automatiquement. Vous pouvez <strong>réordonner librement les 5 moteurs</strong> dans
             <em>Réglages</em> avec les flèches <strong>↑ / ↓</strong> ou les préréglages (<em>Gratuit d’abord</em>, <em>Local d’abord</em>, <em>Meilleur en FR</em>, <em>Règles d’abord</em>) : votre ordre est
@@ -711,7 +715,7 @@
         <section class="help-section about-card">
           <div class="about-row">
             <strong>Version</strong>
-            <span id="about-version">v0.9.5</span>
+            <span id="about-version">v0.9.6</span>
           </div>
           <div class="about-row">
             <strong>Date de version</strong>
