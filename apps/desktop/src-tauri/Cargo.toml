@@ -19,7 +19,7 @@ plume-core = { path = "../../../crates/plume-core" }
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
-tauri = { version = "2", features = ["image-png"] }
+tauri = { version = "2", features = ["image-png", "macos-private-api"] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"

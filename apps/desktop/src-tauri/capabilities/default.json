@@ -11,11 +11,7 @@
     "core:window:allow-close",
     "clipboard-manager:allow-read-text",
     "clipboard-manager:allow-write-text",
-    "global-shortcut:allow-register",
-    "global-shortcut:allow-unregister",
-    "global-shortcut:allow-is-registered",
     "notification:default",
-    "opener:default",
-    "autostart:default"
+    "opener:default"
   ]
 }
