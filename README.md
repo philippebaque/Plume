@@ -1,6 +1,6 @@
 # Plume — Correcteur & reformulation française
 
-**Version :** `v0.9.7` · **Date de version :** `2026-12-31`  
+**Version :** `v0.9.8` · **Date de version :** `2026-12-31`  
 **Auteur :** Philippe BAQUÉ - philippe@baque.fr
 
 Application de bureau (**Rust + Tauri 2**, disponible sur **macOS** — Dock & barre des menus —, **Windows** — zone de notification — et **Linux** — **Debian, Ubuntu, Zorin OS** en `.deb` et `.AppImage` —), accompagnée d'une **version Web Docker (BYOK)** et d'une **extension Chrome / Vivaldi (Manifest V3)** pour corriger l'orthographe, la grammaire, la conjugaison, la ponctuation et la typographie française, proposer des reformulations ciblées et faire redécouvrir des **mots oubliés de la langue française**.
@@ -15,10 +15,10 @@ Le but de **Plume** est d'offrir un **assistant de relecture et d'amélioration 
 - **Protège vos documents techniques :** préserve intact le balisage **Markdown**, **LaTeX** et **HTML**, ainsi que les **blocs de code, variables, URL, e-mails et noms propres**, en ne corrigeant que le texte visible (y compris avec **LanguageTool** et **Grammalecte**).
 - **Outil de langue tout-en-un :** combine correction, détection de lourdeurs et **figures de style** (avec pop-up explicatif et méthode en 3 étapes), reformulation ciblée, **dictionnaire structuré** (style Larousse / Le Robert avec liens vers les sources), **conjugaison complète avec explication de l'usage des temps en français**, **synonymes**, **antonymes**, **étymologie**, **Figures de style** (guide hors-ligne des 14 procédés, risque de lourdeur et sites externes), **Mot oublié** et **Parler djeun** (ton de reformulation + guide hors-ligne des codes du parler djeun traduits en français avec nuances et repères de vulgarité).
 - **Apprendre un mot oublié (anti-hallucination) :** bouton dédié juste après **Étymologie** ouvrant une fiche ludique et éducative en **6 blocs** pensée pour passer de « joli mot » à « je le place aujourd'hui » (accroche avec prononciation audio `fr-FR`, badge `✓ Wiktionnaire`, raccourci *« Au lieu de dire… / Dites… »*, nuance unique, 3 contextes prêts à copier, défi du jour avec **série** et **carnet de mots adoptés**, accordéon *« Pour les curieux »*). **Pour éliminer toute hallucination et les répétitions**, Plume tire sans remise parmi une **banque curatée de 218 vrais mots oubliés français vérifiés comme lemmes sur `fr.wiktionary.org`**, impose le mot exact et son sens réel au modèle (profil `Balanced`, `temperature: 0.2`) et revérifie l'entrée en direct sur le Wiktionnaire via **`Gemini → Groq → Mistral AI`**.
-- **Gratuit d'abord, mode hors-ligne Grammalecte & moteur forcé en 1 clic (`v0.9.7`) :** Plume enchaîne par défaut **`Gemini → Groq → LanguageTool → Grammalecte (local hors-ligne) → Mistral AI`**. Vous pouvez réorganiser librement l'ordre (`↑` / `↓`, préréglage **Local d'abord** pour filtrer avec Grammalecte avant le LLM) **ou cliquer directement sur le moteur affiché en haut à droite du résultat** pour forcer un assistant précis sans repli silencieux.
+- **Gratuit d'abord, mode hors-ligne Grammalecte & moteur forcé en 1 clic (`v0.9.8`) :** Plume enchaîne par défaut **`Gemini → Groq → LanguageTool → Grammalecte (local hors-ligne) → Mistral AI`**. Vous pouvez réorganiser librement l'ordre (`↑` / `↓`, préréglage **Local d'abord** pour filtrer avec Grammalecte avant le LLM) **ou cliquer directement sur le moteur affiché en haut à droite du résultat** pour forcer un assistant précis sans repli silencieux.
 - **Respectueux de la vie privée :** vos clés API (Gemini, Groq, Mistral AI) restent stockées localement (`0600` sous Unix) et aucun serveur tiers n'est interposé.
 
-## Ordre de priorité personnalisable, Grammalecte local & moteur forcé (`v0.9.7`)
+## Ordre de priorité personnalisable, Grammalecte local & moteur forcé (`v0.9.8`)
 
 Pour obtenir le meilleur équilibre entre coût, disponibilité, fonctionnement hors connexion et qualité en français :
 - **Correction & style (défaut gratuit d'abord) :** **`Gemini → Groq → LanguageTool → Grammalecte → Mistral AI`**, entièrement réorganisable avec les flèches `↑` / `↓` dans **Réglages** (et mémorisé durablement dans `config.json`).
@@ -96,7 +96,7 @@ Les instructions reproduisent fidèlement trois pratiques dédiées à une relec
 
 ```text
 .
-├── Cargo.toml                         # Workspace Rust v0.9.7 (default-members = plume-core)
+├── Cargo.toml                         # Workspace Rust v0.9.8 (default-members = plume-core)
 ├── crates/
 │   └── plume-core/                    # Moteur Rust pur : prompts, Gemini, Groq, LanguageTool, Mistral, balisage, typo FR, lexique, mot oublié, diff, updater, pont HTTP
 │       └── src/
@@ -147,8 +147,8 @@ cargo tauri build   # Installateur natif (.dmg / .app sur macOS, .msi / .exe sur
 - **macOS** : l'application apparaît dans le **Dock** et reste accessible depuis la **barre des menus** (icône monochrome template). Cliquer sur l'icône du Dock rouvre la fenêtre principale si elle était masquée. Pour la capture et le remplacement automatique dans les autres apps, autorisez Plume dans *Réglages Système → Confidentialité et sécurité → Accessibilité*.
 - **Windows** : l'application vit dans la **zone de notification** (system tray) avec menu contextuel complet.
 - **Linux (Debian 12/13, Ubuntu 22.04/24.04, Zorin OS 17/18 — x64)** :
-  - **Paquet `.deb` (recommandé)** : `sudo apt install ./Plume_0.9.7_amd64.deb` (gère automatiquement `libwebkit2gtk-4.1-0`, `libgtk-3-0` et `libayatana-appindicator3-1`).
-  - **Format portable `.AppImage`** : `chmod +x Plume_0.9.7_amd64.AppImage && ./Plume_0.9.7_amd64.AppImage`.
+  - **Paquet `.deb` (recommandé)** : `sudo apt install ./Plume_0.9.8_amd64.deb` (gère automatiquement `libwebkit2gtk-4.1-0`, `libgtk-3-0` et `libayatana-appindicator3-1`).
+  - **Format portable `.AppImage`** : `chmod +x Plume_0.9.8_amd64.AppImage && ./Plume_0.9.8_amd64.AppImage`.
   - **Capture / collage global optionnel sous X11** : installez `xdotool` (`sudo apt install xdotool`). Sous Wayland, utilisez le presse-papiers (ou l'extension Chrome/Vivaldi).
 
 ### 3. Obtenir les clés API (Mistral AI, Gemini et Groq)
@@ -204,7 +204,7 @@ Plume fonctionne aussi sur téléphone, avec une approche adaptée à chaque sys
 - **Ce que permet cette version :** interface tactile complète, correction avec vos clés IA (Gemini, Groq, Mistral AI) ou LanguageTool, **et correcteur orthographique français intégré sans connexion internet** (*Orthographe locale*), plus typographie locale, carnet de fautes et guide des figures de style. *(Les raccourcis clavier globaux et Grammalecte Python restent réservés à l'ordinateur.)*
 - **Comment l'installer (sans passer par le Play Store) :**
   1. Depuis votre téléphone Android, ouvrez la page [GitHub Releases](https://github.com/philippebaque/Plume/releases).
-  2. Dans la dernière version, appuyez sur le fichier **`Plume_0.9.7_android.apk`** pour le télécharger.
+  2. Dans la dernière version, appuyez sur le fichier **`Plume_0.9.8_android.apk`** pour le télécharger.
   3. Ouvrez le fichier téléchargé (depuis vos notifications ou l'application *Fichiers*).
   4. Si Android affiche un message de sécurité, appuyez sur **Paramètres**, activez **« Autoriser à partir de cette source »** (ou *Installer des applications inconnues*), revenez en arrière et appuyez sur **Installer**.
   5. Vos clés API enregistrées sont conservées lors des mises à jour suivantes. Vous pouvez aussi les sauvegarder à tout moment via **Réglages → Exporter (copier JSON)**.

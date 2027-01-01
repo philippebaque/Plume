@@ -38,9 +38,9 @@ struct GithubRelease {
 }
 
 #[derive(Debug, Deserialize)]
-struct GithubAsset {
-    name: String,
-    browser_download_url: String,
+pub struct GithubAsset {
+    pub name: String,
+    pub browser_download_url: String,
 }
 
 /// Analyse une version sémantique simple (`v0.2.0` -> `(0, 2, 0)`).
@@ -62,7 +62,7 @@ pub fn is_newer_version(current: &str, candidate: &str) -> bool {
     }
 }
 
-fn pick_asset_for_platform(assets: &[GithubAsset], os: &str) -> Option<String> {
+pub fn pick_asset_for_platform(assets: &[GithubAsset], os: &str) -> Option<String> {
     let preferred_exts: &[&str] = match os {
         "macos" => &[".dmg", ".app.tar.gz", ".zip"],
         "windows" => &[".msi", ".exe", ".zip"],

@@ -140,6 +140,7 @@ jobs:
         working-directory: apps/desktop/src-tauri
         run: |
           tauri android init --ci
+          tauri icon icons/icon.png
           tauri android build --apk --target aarch64
       - name: Sign & package APK
         env:

@@ -768,4 +768,42 @@ mod tests {
             "Suggestions attendues avec 'manguier', reçu: {s_manhuier:?}"
         );
     }
+
+    #[test]
+    fn updater_picks_apk_for_android_and_native_assets_for_desktop() {
+        let assets = vec![
+            updater::GithubAsset {
+                name: "Plume_0.9.8_amd64.deb".to_string(),
+                browser_download_url: "https://example.com/Plume.deb".to_string(),
+            },
+            updater::GithubAsset {
+                name: "Plume_0.9.8_android.apk".to_string(),
+                browser_download_url: "https://example.com/Plume.apk".to_string(),
+            },
+            updater::GithubAsset {
+                name: "Plume_0.9.8_universal.dmg".to_string(),
+                browser_download_url: "https://example.com/Plume.dmg".to_string(),
+            },
+            updater::GithubAsset {
+                name: "Plume_0.9.8_x64_en-US.msi".to_string(),
+                browser_download_url: "https://example.com/Plume.msi".to_string(),
+            },
+        ];
+        assert_eq!(
+            updater::pick_asset_for_platform(&assets, "android").as_deref(),
+            Some("https://example.com/Plume.apk")
+        );
+        assert_eq!(
+            updater::pick_asset_for_platform(&assets, "macos").as_deref(),
+            Some("https://example.com/Plume.dmg")
+        );
+        assert_eq!(
+            updater::pick_asset_for_platform(&assets, "windows").as_deref(),
+            Some("https://example.com/Plume.msi")
+        );
+        assert_eq!(
+            updater::pick_asset_for_platform(&assets, "linux").as_deref(),
+            Some("https://example.com/Plume.deb")
+        );
+    }
 }
