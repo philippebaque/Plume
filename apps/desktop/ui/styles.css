@@ -1461,6 +1461,11 @@ body.is-web-mode #shortcut-hint {
   --lex-border: #EBC6D4;
   --lex-fg: #9A325A;
 }
+.lex-color-djeun {
+  --lex-bg: #FFF1E6;
+  --lex-border: #F5CEB0;
+  --lex-fg: #B84A0C;
+}
 
 [data-theme="dark"] .lex-color-dictionary {
   --lex-bg: #1B293B;
@@ -1496,6 +1501,11 @@ body.is-web-mode #shortcut-hint {
   --lex-bg: #3A1F2B;
   --lex-border: #5C3042;
   --lex-fg: #F0A0BE;
+}
+[data-theme="dark"] .lex-color-djeun {
+  --lex-bg: #3A2516;
+  --lex-border: #5E3B22;
+  --lex-fg: #F5A875;
 }
 
 /* Centered lexicon popup modal */
@@ -3921,3 +3931,21 @@ body.is-web-mode #shortcut-hint {
   font-size: 11px;
   color: var(--ink-muted);
 }
+
+.djeun-reg-badge {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.djeun-reg-courant { background: #E9F1FA; color: #26548A; border: 1px solid #C5DAF2; }
+.djeun-reg-urbain { background: #FFF1E6; color: #B84A0C; border: 1px solid #F5CEB0; }
+.djeun-reg-genz { background: #F3EDF9; color: #603E91; border: 1px solid #DACBEF; }
+.djeun-reg-vulgaire { background: #FCECE8; color: #A63A24; border: 1px solid #F0C9BF; }
+
+[data-theme="dark"] .djeun-reg-courant { background: #1B293B; color: #8AB8F0; border-color: #2E4663; }
+[data-theme="dark"] .djeun-reg-urbain { background: #3A2516; color: #F5A875; border-color: #5E3B22; }
+[data-theme="dark"] .djeun-reg-genz { background: #2A2038; color: #C3A4EF; border-color: #46355E; }
+[data-theme="dark"] .djeun-reg-vulgaire { background: #3A221D; color: #F0927D; border-color: #5C352C; }

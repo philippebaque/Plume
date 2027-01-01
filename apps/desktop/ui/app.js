@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.9.6",
+    version: "0.9.7",
     release_date: "2026-12-31",
     author: "Philippe BAQUÉ - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -2571,6 +2571,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     if (e.key === "Escape") {
       closeEnginePicker();
       closeHistoryMenu();
+      closeDjeun();
       if (isSettingsOpen()) {
         if (el.settingsUnsavedAlert && !el.settingsUnsavedAlert.classList.contains("hidden")) {
           hideUnsavedAlert();
@@ -4441,6 +4442,128 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       }
     }
   });
+
+  // =========================================================================
+  // Guide hors-ligne « Parler djeun » (traduction djeun -> français & nuances)
+  // =========================================================================
+  const DJEUN_LEXICON = [
+    { expr: "En vrai", cat: "courant", regLabel: "Courant / Ado", fr: "À vrai dire, franchement, honnêtement", nuance: "Très répandu à l’oral pour nuancer ou dire ce qu’on pense vraiment.", exDjeun: "En vrai, j’avais trop pas le moral.", exFr: "Franchement, je n’avais pas le moral." },
+    { expr: "Du coup", cat: "courant", regLabel: "Courant / Ado", fr: "Par conséquent, donc, alors", nuance: "Tic de langage très fréquent : à remplacer par « donc » ou « par conséquent » à l’écrit.", exDjeun: "Tu me prenais la tête, du coup j’arrête.", exFr: "Tu m’importunais, alors j’ai décidé d’arrêter." },
+    { expr: "Relou", cat: "courant", regLabel: "Courant / Ado", fr: "Pénible, agaçant, contrariant (verlan de « lourd »)", nuance: "Familier courant, acceptable entre proches, à éviter en contexte professionnel.", exDjeun: "C’est un peu relou comme situation.", exFr: "Cette situation est assez pénible." },
+    { expr: "Prendre la tête", cat: "courant", regLabel: "Courant / Ado", fr: "Agacer, contrarier, importuner, obséder", nuance: "Familier courant. Plus expressif qu’« embêter ».", exDjeun: "Arrête de me prendre la tête.", exFr: "Cesse de m’importuner." },
+    { expr: "Trop pas", cat: "courant", regLabel: "Courant / Ado", fr: "Pas du tout, vraiment pas", nuance: "Emploi intensif oral (« trop » devant une négation) : incorrect à l’écrit soutenu.", exDjeun: "J’avais trop pas envie de venir.", exFr: "Je n’avais vraiment pas envie de venir." },
+    { expr: "Avoir le seum", cat: "urbain", regLabel: "Urbain / Argot", fr: "Être déçu, amer, contrarié ou frustré", nuance: "Issu de l’arabe maghrébin (« venin / rage »), passé dans le français familier des jeunes.", exDjeun: "J’ai trop le seum d’avoir raté le train.", exFr: "Je suis vraiment contrarié d’avoir manqué le train." },
+    { expr: "Tracer", cat: "urbain", regLabel: "Urbain / Argot", fr: "Partir vite, s’en aller sans s’attarder", nuance: "Familier/argotique. Synonyme de « filer » ou « s’en aller ».", exDjeun: "Allez, je trace, à plus.", exFr: "Je m’en vais, à bientôt." },
+    { expr: "La hess", cat: "urbain", regLabel: "Urbain / Argot", fr: "La galère, la difficulté financière ou matérielle", nuance: "Argot urbain désignant une situation difficile ou le manque d’argent.", exDjeun: "C’est la hess en fin de mois.", exFr: "La situation financière est difficile en fin de mois." },
+    { expr: "Carré", cat: "urbain", regLabel: "Urbain / Argot", fr: "Parfait, sérieux, fiable, bien organisé", nuance: "Très positif. Équivalent de « impeccable » ou « rigoureux ».", exDjeun: "Ton dossier est carré.", exFr: "Votre dossier est rigoureux et complet." },
+    { expr: "Chanmé", cat: "urbain", regLabel: "Urbain / Argot", fr: "Formidable, impressionnant (verlan de « méchant »)", nuance: "Argot positif malgré l’origine du mot.", exDjeun: "Ce concert était chanmé.", exFr: "Ce concert était remarquable." },
+    { expr: "Vénère", cat: "urbain", regLabel: "Urbain / Argot", fr: "Très énervé, furieux (verlan d’« énervé »)", nuance: "Familier/argotique.", exDjeun: "Il était vénère après la réunion.", exFr: "Il était très contrarié après la réunion." },
+    { expr: "Cheh", cat: "urbain", regLabel: "Urbain / Argot", fr: "Bien fait pour toi ! (retour de bâton mérité)", nuance: "Exclamation moqueuse ou taquine, à proscrire dans un échange formel.", exDjeun: "Il a triché et il a perdu ? Cheh !", exFr: "Il a triché et perdu ? C’est bien fait." },
+    { expr: "Taf / Tafer", cat: "urbain", regLabel: "Urbain / Argot", fr: "Travail / Travailler", nuance: "Familier très répandu à l’oral.", exDjeun: "Je dois tafer tard ce soir.", exFr: "Je dois travailler tard ce soir." },
+    { expr: "Bad mood / Zéro vibe", cat: "genz", regLabel: "TikTok / Gen Z", fr: "Mauvaise humeur, baisse de moral, manque d’entrain", nuance: "Anglicisme Gen Z exprimant un état d’esprit morose.", exDjeun: "J’étais en full bad mood hier.", exFr: "J’avais vraiment le moral à zéro hier." },
+    { expr: "Ghoster", cat: "genz", regLabel: "TikTok / Gen Z", fr: "Couper les ponts du jour au lendemain sans répondre", nuance: "De l’anglais « ghost » (fantôme). Très utilisé pour les relations ou messages.", exDjeun: "Du coup je ghost tout.", exFr: "J’ai donc décidé de couper les ponts." },
+    { expr: "Claqué au sol", cat: "genz", regLabel: "TikTok / Gen Z", fr: "Nul, médiocre, décevant, sans intérêt", nuance: "Expression imagée très critique, familière.", exDjeun: "L’accueil ici est claqué au sol.", exFr: "L’accueil ici laisse vraiment à désirer." },
+    { expr: "Banger / Pépite", cat: "genz", regLabel: "TikTok / Gen Z", fr: "Œuvre, idée ou morceau exceptionnel, réussite totale", nuance: "« Pépite » est plus français et passe même à l’écrit léger.", exDjeun: "Ce film est un vrai banger.", exFr: "Ce film est une véritable réussite." },
+    { expr: "Cringe / Malaisant", cat: "genz", regLabel: "TikTok / Gen Z", fr: "Gênant, embarrassant, qui met mal à l’aise", nuance: "Anglicisme courant chez les jeunes.", exDjeun: "Sa remarque était un peu cringe.", exFr: "Sa remarque était quelque peu embarrassante." },
+    { expr: "Flex", cat: "genz", regLabel: "TikTok / Gen Z", fr: "Frimer, étaler sa réussite ou ses biens", nuance: "Anglicisme familier.", exDjeun: "Il passe son temps à flex.", exFr: "Il passe son temps à se vanter." },
+    { expr: "Hype", cat: "genz", regLabel: "TikTok / Gen Z", fr: "Enthousiasmant, à la mode, qui suscite l’attente", nuance: "Anglicisme courant.", exDjeun: "Rien ne me hype ici.", exFr: "Rien ne m’enthousiasme ici." },
+    { expr: "Se casser / Se barrer", cat: "vulgaire", regLabel: "Vulgaire / À éviter", fr: "Partir, s’en aller, quitter les lieux", nuance: "Très familier à vulgaire (« se barrer ») : à éviter absolument à l’écrit pro ou poli.", exDjeun: "Je te préviens, je me barre.", exFr: "Je vous informe que je m’en vais." },
+    { expr: "Ça me saoule", cat: "vulgaire", regLabel: "Familier fort / À éviter", fr: "Cela m’ennuie profondément, cela m’excède", nuance: "Très familier : préférer « cela me pèse » ou « cela me lasse ».", exDjeun: "Tout me saoule ici.", exFr: "Tout me déplaît ici." },
+    { expr: "Foutre le camp", cat: "vulgaire", regLabel: "Vulgaire / À éviter", fr: "Partir précipitamment, quitter un endroit", nuance: "Vulgaire (à éviter en contexte formel, scolaire ou professionnel).", exDjeun: "J’ai décidé de foutre le camp.", exFr: "J’ai décidé de partir." },
+    { expr: "C’est mort / Nique tout", cat: "vulgaire", regLabel: "Vulgaire / À proscrire", fr: "C’est hors de question / Cela gâche tout", nuance: "« Niquer » est grossier/vulgaire : à proscrire dans tout contexte poli.", exDjeun: "Laisse tomber, c’est mort.", exFr: "C’est impossible, n’y comptez pas." },
+  ];
+
+  const djeunEl = {
+    railBtn: document.getElementById("rail-djeun"),
+    backdrop: document.getElementById("djeun-backdrop"),
+    closeBtn: document.getElementById("btn-close-djeun"),
+    filterBar: document.getElementById("djeun-filter-bar"),
+    searchInput: document.getElementById("djeun-search"),
+    grid: document.getElementById("djeun-grid"),
+  };
+  let activeDjeunCat = "all";
+
+  function renderDjeunGrid() {
+    if (!djeunEl.grid) return;
+    const q = djeunEl.searchInput ? djeunEl.searchInput.value.trim().toLowerCase() : "";
+    const filtered = DJEUN_LEXICON.filter((item) => {
+      if (activeDjeunCat !== "all" && item.cat !== activeDjeunCat) return false;
+      if (!q) return true;
+      return (
+        item.expr.toLowerCase().includes(q) ||
+        item.fr.toLowerCase().includes(q) ||
+        item.nuance.toLowerCase().includes(q)
+      );
+    });
+    if (filtered.length === 0) {
+      djeunEl.grid.innerHTML =
+        '<div class="empty-state"><p class="empty-title">Aucune expression trouvée</p><p class="empty-desc">Essayez un autre mot-clé ou réinitialisez le filtre.</p></div>';
+      return;
+    }
+    djeunEl.grid.innerHTML = filtered
+      .map(
+        (item) => `
+      <article class="fig-card">
+        <div class="fig-card-head">
+          <h3 class="fig-name">${escapeHtml(item.expr)}</h3>
+          <span class="djeun-reg-badge djeun-reg-${escapeHtml(item.cat)}">${escapeHtml(item.regLabel)}</span>
+        </div>
+        <p class="fig-def"><strong>Français clair :</strong> ${escapeHtml(item.fr)}</p>
+        <p class="fig-row"><strong>Nuance :</strong> ${escapeHtml(item.nuance)}</p>
+        <p class="fig-row"><em>« ${escapeHtml(item.exDjeun)} »</em> → <strong>« ${escapeHtml(item.exFr)} »</strong></p>
+      </article>`
+      )
+      .join("");
+  }
+
+  function openDjeun() {
+    if (isSettingsOpen() && settingsDirty) {
+      requestCloseSettings(() => openDjeun());
+      return;
+    }
+    forceCloseSettings();
+    closeHelp();
+    closeLexicon();
+    closeFigures();
+    closeForgotten();
+    closeNotebook();
+    renderDjeunGrid();
+    if (djeunEl.backdrop) {
+      djeunEl.backdrop.classList.remove("hidden");
+      djeunEl.backdrop.setAttribute("aria-hidden", "false");
+    }
+    if (djeunEl.railBtn) djeunEl.railBtn.classList.add("active");
+    if (djeunEl.searchInput) djeunEl.searchInput.focus();
+  }
+
+  function closeDjeun() {
+    if (!djeunEl.backdrop) return;
+    djeunEl.backdrop.classList.add("hidden");
+    djeunEl.backdrop.setAttribute("aria-hidden", "true");
+    if (djeunEl.railBtn) djeunEl.railBtn.classList.remove("active");
+  }
+
+  if (djeunEl.railBtn) djeunEl.railBtn.addEventListener("click", openDjeun);
+  if (djeunEl.closeBtn) djeunEl.closeBtn.addEventListener("click", closeDjeun);
+  if (djeunEl.backdrop) {
+    djeunEl.backdrop.addEventListener("click", (e) => {
+      if (e.target === djeunEl.backdrop) closeDjeun();
+    });
+  }
+  if (djeunEl.searchInput) {
+    djeunEl.searchInput.addEventListener("input", renderDjeunGrid);
+  }
+  if (djeunEl.filterBar) {
+    djeunEl.filterBar.querySelectorAll("[data-djeun-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeDjeunCat = btn.dataset.djeunCat || "all";
+        djeunEl.filterBar.querySelectorAll("[data-djeun-cat]").forEach((b) => {
+          b.classList.toggle("active", b === btn);
+        });
+        renderDjeunGrid();
+      });
+    });
+  }
 
   // =========================================================================
   // Guide hors-ligne « Figures de style » (14 figures, 4 familles, sources)

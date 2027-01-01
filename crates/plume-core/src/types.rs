@@ -41,17 +41,20 @@ pub enum ReformulationTone {
     Professional,
     /// Plus familier, naturel et décontracté.
     Familiar,
+    /// Parler « djeun » actuel (ado / urbain / Gen Z), naturel et expressif.
+    Djeun,
     /// Plus technique, rigoureux et concis.
     Technical,
 }
 
 impl ReformulationTone {
-    pub const ALL: [ReformulationTone; 6] = [
+    pub const ALL: [ReformulationTone; 7] = [
         Self::Clear,
         Self::Precise,
         Self::Formal,
         Self::Professional,
         Self::Familiar,
+        Self::Djeun,
         Self::Technical,
     ];
 
@@ -62,6 +65,7 @@ impl ReformulationTone {
             Self::Formal => "Plus formel",
             Self::Professional => "Professionnel",
             Self::Familiar => "Familier",
+            Self::Djeun => "Parler djeun",
             Self::Technical => "Plus technique",
         }
     }
@@ -73,6 +77,7 @@ impl ReformulationTone {
             Self::Formal => "Reformule dans un registre plus formel, soutenu et académique ou institutionnel, irréprochable sur la forme.",
             Self::Professional => "Reformule dans un registre professionnel, courtois, structuré et orienté action, adapté aux échanges d'entreprise et aux courriels de travail.",
             Self::Familiar => "Reformule dans un registre familier, chaleureux, naturel et décontracté (sans vulgarité), adapté à un message entre proches ou collègues proches.",
+            Self::Djeun => "Reformule dans un registre « parler djeun » actuel (ado / jeune adulte naturel, touches urbaines ou Gen Z lisibles comme « en vrai », « du coup », « relou », « mood », « vibe »), fluide et expressif sans vulgarité gratuite, tout en gardant intact le sens d'origine.",
             Self::Technical => "Reformule dans un registre plus technique, rigoureux et concis, avec une terminologie exacte et structurée.",
         }
     }

@@ -38,6 +38,11 @@ export const TONE_INSTRUCTIONS = {
     instruction:
       "Reformule dans un registre familier, chaleureux, naturel et décontracté (sans vulgarité), adapté à un message entre proches ou collègues proches.",
   },
+  djeun: {
+    label: "Parler djeun",
+    instruction:
+      "Reformule dans un registre « parler djeun » actuel (ado / jeune adulte naturel, touches urbaines ou Gen Z lisibles comme « en vrai », « du coup », « relou », « mood », « vibe »), fluide et expressif sans vulgarité gratuite, tout en gardant intact le sens d'origine.",
+  },
   technical: {
     label: "Plus technique",
     instruction:
@@ -156,7 +161,7 @@ export function buildResponseSchema(mode) {
             properties: {
               tone: {
                 type: "STRING",
-                enum: ["clear", "precise", "formal", "professional", "familiar", "technical"],
+                enum: ["clear", "precise", "formal", "professional", "familiar", "djeun", "technical"],
               },
               label: { type: "STRING" },
               text: { type: "STRING" },

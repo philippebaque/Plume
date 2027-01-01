@@ -169,6 +169,7 @@ fn serde_tone(tone: ReformulationTone) -> &'static str {
         ReformulationTone::Formal => "formal",
         ReformulationTone::Professional => "professional",
         ReformulationTone::Familiar => "familiar",
+        ReformulationTone::Djeun => "djeun",
         ReformulationTone::Technical => "technical",
     }
 }
@@ -210,7 +211,7 @@ pub fn build_response_schema_with_options(mode: TaskMode, vocab_suggestions: boo
         "properties": {
             "tone": {
                 "type": "STRING",
-                "enum": ["clear", "precise", "formal", "professional", "familiar", "technical"]
+                "enum": ["clear", "precise", "formal", "professional", "familiar", "djeun", "technical"]
             },
             "label": { "type": "STRING" },
             "text": { "type": "STRING" },

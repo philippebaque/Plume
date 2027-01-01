@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Plume — Correcteur & reformulation française",
-  "version": "0.9.6",
+  "version": "0.9.7",
   "description": "Corrige l'orthographe, la grammaire, la typographie française et propose 6 tons de reformulation sur Chrome, Vivaldi et Chromium (Gemini → Groq → LanguageTool → Mistral AI ou serveur Plume Web Docker).",
   "icons": {
     "16": "icons/icon16.png",
@@ -32,7 +32,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Plume v0.9.6 — Philippe BAQUÉ",
+    "default_title": "Plume v0.9.7 — Philippe BAQUÉ",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
