@@ -498,7 +498,9 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       renderEnginePickerMenu();
       el.enginePickerMenu.classList.remove("hidden");
       const rect = el.btnEnginePicker.getBoundingClientRect();
-      if (rect.right < 330) {
+      const pane = el.btnEnginePicker.closest(".pane");
+      const paneLeft = pane ? pane.getBoundingClientRect().left : 0;
+      if (rect.right - 320 < paneLeft) {
         el.enginePickerMenu.style.left = "0";
         el.enginePickerMenu.style.right = "auto";
       } else {
