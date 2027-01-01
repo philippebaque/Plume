@@ -1,4 +1,4 @@
-const CACHE_NAME = 'plume-pwa-v0.9.11';
+const CACHE_NAME = 'plume-pwa-v0.9.11-nf';
 const ASSETS = [
   './',
   './index.html',
@@ -36,17 +36,20 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.endsWith('/health') || url.pathname.includes('/api/')) return;
 
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const networkFetch = fetch(req)
-        .then((resp) => {
-          if (resp && resp.ok) {
-            const copy = resp.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-          }
-          return resp;
+    fetch(req)
+      .then((resp) => {
+        if (resp && resp.ok) {
+          const copy = resp.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+        }
+        return resp;
+      })
+      .catch(() =>
+        caches.match(req).then((cached) => {
+          if (cached) return cached;
+          if (req.mode === 'navigate') return caches.match('./index.html');
+          return Response.error();
         })
-        .catch(() => cached);
-      return cached || networkFetch;
-    })
+      )
   );
 });
