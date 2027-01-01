@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.9.10",
+    version: "0.9.11",
     release_date: "2026-12-31",
     author: "Philippe BAQUÉ - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -4462,6 +4462,12 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     { expr: "Téma", cat: "courant", regLabel: "Courant / Ado", fr: "Regarde ! Observe ! (verlan de « mate »)", nuance: "Exclamation familière issue d’un mème populaire.", exDjeun: "Téma la taille du rat.", exFr: "Regarde la taille de ce rat." },
     { expr: "Trop pas", cat: "courant", regLabel: "Courant / Ado", fr: "Pas du tout, vraiment pas", nuance: "Emploi intensif oral (« trop » devant une négation) : incorrect à l’écrit soutenu.", exDjeun: "J’avais trop pas envie de venir.", exFr: "Je n’avais vraiment pas envie de venir." },
     { expr: "Wesh", cat: "courant", regLabel: "Courant / Ado", fr: "Salut / Quoi de neuf ? / Eh bien !", nuance: "Interjection d’accueil ou de surprise issue de l’arabe algérien (« comment ? »). Familier.", exDjeun: "Wesh, bien ou quoi ?", exFr: "Salut, comment vas-tu ?" },
+    { expr: "Assumer (à 100 %)", cat: "courant", regLabel: "Courant / Jeunes adultes", fr: "Assumer pleinement ses choix, son style ou ses erreurs sans honte", nuance: "Employé souvent sans complément d’objet (« j’assume »).", exDjeun: "J’ai mis cette tenue, j’assume à 100 %.", exFr: "J’ai choisi cette tenue et je l’assume pleinement." },
+    { expr: "Être en PLS", cat: "courant", regLabel: "Courant / Jeunes adultes", fr: "Être épuisé, malade, dépassé ou en lendemain de soirée difficile", nuance: "Référence humoristique à la Position Latérale de Sécurité.", exDjeun: "Après ce partiel, je suis en PLS.", exFr: "Après cet examen, je suis complètement épuisé." },
+    { expr: "Faire un before / Un after", cat: "courant", regLabel: "Courant / Jeunes adultes", fr: "Boire un verre avant de sortir (before) ou prolonger après la fermeture (after)", nuance: "Anglicismes courants de la vie nocturne étudiante.", exDjeun: "On fait un before chez moi à 21h.", exFr: "Nous prenons un verre chez moi à 21h avant de sortir." },
+    { expr: "Lâcher prise / Être chill", cat: "courant", regLabel: "Courant / Jeunes adultes", fr: "Être détendu, ne pas se prendre la tête", nuance: "Style apaisé et décontracté.", exDjeun: "Reste chill, on va y arriver.", exFr: "Reste détendu, nous allons y parvenir." },
+    { expr: "Péter un câble / Un plomb", cat: "courant", regLabel: "Courant / Jeunes adultes", fr: "S’énerver brutalement ou perdre son sang-froid", nuance: "Familier très répandu à l’oral.", exDjeun: "Il a pété un câble en voyant la facture.", exFr: "Il a perdu son sang-froid en voyant la facture." },
+    { expr: "Un bail / Les bails", cat: "courant", regLabel: "Courant / Jeunes adultes", fr: "Une histoire, une affaire, un rendez-vous ou une longue durée", nuance: "« Ça fait un bail » (= longtemps) vs « c’est quoi les bails ? » (= quoi de prévu ?).", exDjeun: "C’est quoi les bails ce soir ?", exFr: "Qu’est-ce qui est prévu ce soir ?" },
 
     // Urbain / Argot
     { expr: "Avoir le seum", cat: "urbain", regLabel: "Urbain / Argot", fr: "Être déçu, amer, contrarié ou frustré", nuance: "Issu de l’arabe maghrébin (« venin / rage »), passé dans le français familier.", exDjeun: "J’ai raté mon train, j’ai trop le seum.", exFr: "J’ai manqué mon train, je suis vraiment contrarié." },
@@ -4503,6 +4509,10 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     { expr: "Quoicoubeh / Apagnan", cat: "genz", regLabel: "TikTok / Gen Z", fr: "Jeu de mots absurde sans sens précis pour piéger « quoi ? / hein ? »", nuance: "Blague générationnelle de collégiens/lycéens, purement ludique.", exDjeun: "— Quoi ? — Quoicoubeh !", exFr: "Plaisanterie absurde sans signification littérale." },
     { expr: "Red flag / Green flag", cat: "genz", regLabel: "TikTok / Gen Z", fr: "Signal d’alarme (comportement toxique) vs bon signe", nuance: "Très utilisé pour évaluer des relations ou attitudes.", exDjeun: "Ne jamais s’excuser, c’est un red flag.", exFr: "Ne jamais présenter d’excuses est un signal d’alerte." },
     { expr: "Six-seven (6-7)", cat: "genz", regLabel: "TikTok / Gen Z", fr: "Référence virale absurde répétée comme code de reconnaissance", nuance: "Issu de mèmes et musiques TikTok, sans sens littéral.", exDjeun: "Ils répètent 6-7 en boucle.", exFr: "Ils répètent une référence virale de connivence." },
+    { expr: "Gaslighter", cat: "genz", regLabel: "Dating / Gen Z", fr: "Manipuler psychologiquement quelqu’un pour le faire douter de sa perception", nuance: "De l’anglais gaslighting (emprise psychologique). Utile pour nommer une manipulation.", exDjeun: "Il essaie de me gaslighter.", exFr: "Il tente de me manipuler pour me faire douter de ma mémoire." },
+    { expr: "Love bombing", cat: "genz", regLabel: "Dating / Gen Z", fr: "Couvrir quelqu’un d’attentions excessives au début d’une relation pour le séduire ou manipuler", nuance: "Terme de psychologie populaire fréquent dans les discussions amoureuses.", exDjeun: "Méfie-toi, c’est du love bombing.", exFr: "Méfie-toi, cet excès d’attentions peut être manipulateur." },
+    { expr: "Un ick", cat: "genz", regLabel: "Dating / Gen Z", fr: "Détail soudain chez quelqu’un qui coupe net toute attirance", nuance: "Anglicisme exprimant un blocage ou dégoût subit.", exDjeun: "Il a couru après son bus, ça m’a donné un ick.", exFr: "Ce détail m’a brusquement fait perdre toute attirance." },
+    { expr: "Une situationship", cat: "genz", regLabel: "Dating / Gen Z", fr: "Relation amoureuse floue sans statut officiel de couple", nuance: "Mot-valise (situation + relationship), plus sérieux qu’un flirt mais non engagé.", exDjeun: "On est dans une situationship depuis six mois.", exFr: "Nous vivons une relation amoureuse sans statut défini depuis six mois." },
 
     // Vulgaire / À éviter (et termes à surveiller — harcèlement)
     { expr: "Bodycount", cat: "vulgaire", regLabel: "À surveiller / Intime", fr: "Nombre de partenaires sexuels d’une personne", nuance: "Souvent utilisé au collège pour lancer des rumeurs ou pratiquer le slut-shaming.", exDjeun: "Ils se moquent de son bodycount.", exFr: "Alerte : rumeur et humiliation liées à la vie intime." },
