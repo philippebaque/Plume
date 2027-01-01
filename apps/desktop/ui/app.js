@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.9.8",
+    version: "0.9.9",
     release_date: "2026-12-31",
     author: "Philippe BAQUÉ - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -4478,16 +4478,24 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     backdrop: document.getElementById("djeun-backdrop"),
     closeBtn: document.getElementById("btn-close-djeun"),
     filterBar: document.getElementById("djeun-filter-bar"),
+    sortBar: document.getElementById("djeun-sort-bar"),
     searchInput: document.getElementById("djeun-search"),
     grid: document.getElementById("djeun-grid"),
   };
   let activeDjeunCat = "all";
+  let activeDjeunSort = "alpha";
+  const DJEUN_CAT_ORDER = { courant: 0, urbain: 1, genz: 2, vulgaire: 3 };
 
   function renderDjeunGrid() {
     if (!djeunEl.grid) return;
+    if (djeunEl.sortBar) {
+      djeunEl.sortBar.classList.toggle("hidden", activeDjeunCat !== "index");
+    }
     const q = djeunEl.searchInput ? djeunEl.searchInput.value.trim().toLowerCase() : "";
-    const filtered = DJEUN_LEXICON.filter((item) => {
-      if (activeDjeunCat !== "all" && item.cat !== activeDjeunCat) return false;
+    let filtered = DJEUN_LEXICON.filter((item) => {
+      if (activeDjeunCat !== "all" && activeDjeunCat !== "index" && item.cat !== activeDjeunCat) {
+        return false;
+      }
       if (!q) return true;
       return (
         item.expr.toLowerCase().includes(q) ||
@@ -4495,6 +4503,15 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
         item.nuance.toLowerCase().includes(q)
       );
     });
+    if (activeDjeunCat === "index") {
+      filtered = [...filtered].sort((a, b) => {
+        if (activeDjeunSort === "cat") {
+          const cmp = (DJEUN_CAT_ORDER[a.cat] ?? 9) - (DJEUN_CAT_ORDER[b.cat] ?? 9);
+          if (cmp !== 0) return cmp;
+        }
+        return a.expr.localeCompare(b.expr, "fr");
+      });
+    }
     if (filtered.length === 0) {
       djeunEl.grid.innerHTML =
         '<div class="empty-state"><p class="empty-title">Aucune expression trouvée</p><p class="empty-desc">Essayez un autre mot-clé ou réinitialisez le filtre.</p></div>';
@@ -4558,6 +4575,17 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       btn.addEventListener("click", () => {
         activeDjeunCat = btn.dataset.djeunCat || "all";
         djeunEl.filterBar.querySelectorAll("[data-djeun-cat]").forEach((b) => {
+          b.classList.toggle("active", b === btn);
+        });
+        renderDjeunGrid();
+      });
+    });
+  }
+  if (djeunEl.sortBar) {
+    djeunEl.sortBar.querySelectorAll("[data-djeun-sort]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeDjeunSort = btn.dataset.djeunSort || "alpha";
+        djeunEl.sortBar.querySelectorAll("[data-djeun-sort]").forEach((b) => {
           b.classList.toggle("active", b === btn);
         });
         renderDjeunGrid();

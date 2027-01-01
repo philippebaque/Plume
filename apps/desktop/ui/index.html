@@ -285,7 +285,7 @@
 
     <!-- Pied de page discret : version, date, auteur et clés API manquantes -->
     <footer class="app-footer">
-      <span id="footer-version">Plume v0.9.8 · 2026-12-31</span>
+      <span id="footer-version">Plume v0.9.9 · 2026-12-31</span>
       <span class="footer-sep" aria-hidden="true">·</span>
       <span id="footer-author">Philippe BAQUÉ - philippe@baque.fr · © 2026</span>
       <span id="footer-missing-keys" class="footer-keys-wrap hidden" aria-live="polite"></span>
@@ -514,7 +514,7 @@
 
           <div class="update-box">
             <div class="update-box-row">
-              <span id="settings-update-status" class="field-hint">Version actuelle : v0.9.8 (2026-12-31)</span>
+              <span id="settings-update-status" class="field-hint">Version actuelle : v0.9.9 (2026-12-31)</span>
               <button id="btn-settings-check-update" type="button" class="secondary-btn compact-btn">Vérifier</button>
             </div>
           </div>
@@ -574,9 +574,9 @@
         </section>
 
         <section class="help-section">
-          <h3>Ordre de priorité personnalisable &amp; moteur forcé (v0.9.8)</h3>
+          <h3>Ordre de priorité personnalisable &amp; moteur forcé (v0.9.9)</h3>
           <p>
-            Puisque Mistral AI est devenu payant, <strong>Plume v0.9.8</strong> utilise par défaut la chaîne gratuite-d’abord
+            Puisque Mistral AI est devenu payant, <strong>Plume v0.9.9</strong> utilise par défaut la chaîne gratuite-d’abord
             <strong>Gemini → Groq → LanguageTool → Grammalecte → Mistral AI</strong>. Tout moteur sans clé API (ou non applicable au mode demandé)
             est sauté automatiquement. Vous pouvez <strong>réordonner librement les 5 moteurs</strong> dans
             <em>Réglages</em> avec les flèches <strong>↑ / ↓</strong> ou les préréglages (<em>Gratuit d’abord</em>, <em>Local d’abord</em>, <em>Meilleur en FR</em>, <em>Règles d’abord</em>) : votre ordre est
@@ -720,7 +720,7 @@
         <section class="help-section about-card">
           <div class="about-row">
             <strong>Version</strong>
-            <span id="about-version">v0.9.8</span>
+            <span id="about-version">v0.9.9</span>
           </div>
           <div class="about-row">
             <strong>Date de version</strong>
@@ -854,17 +854,22 @@
 
       <div id="djeun-filter-bar" class="fig-filter-bar" role="tablist" aria-label="Filtrer par registre">
         <button class="fig-filter-btn active" type="button" data-djeun-cat="all">Tous</button>
-        <button class="fig-filter-btn" type="button" data-djeun-cat="courant">Courant / Ado</button>
-        <button class="fig-filter-btn" type="button" data-djeun-cat="urbain">Urbain / Argot</button>
-        <button class="fig-filter-btn" type="button" data-djeun-cat="genz">TikTok / Gen Z</button>
-        <button class="fig-filter-btn" type="button" data-djeun-cat="vulgaire">Vulgaire / À éviter</button>
+        <button class="fig-filter-btn djeun-btn-courant" type="button" data-djeun-cat="courant">Courant / Ado</button>
+        <button class="fig-filter-btn djeun-btn-urbain" type="button" data-djeun-cat="urbain">Urbain / Argot</button>
+        <button class="fig-filter-btn djeun-btn-genz" type="button" data-djeun-cat="genz">TikTok / Gen Z</button>
+        <button class="fig-filter-btn djeun-btn-vulgaire" type="button" data-djeun-cat="vulgaire">Vulgaire / À éviter</button>
+        <button class="fig-filter-btn djeun-btn-index" type="button" data-djeun-cat="index" title="Afficher tout le lexique consultable avec tri alphabétique ou par catégorie">Tout le lexique</button>
       </div>
 
-      <div style="padding:10px 18px 0;">
-        <input id="djeun-search" class="lex-search-input" type="search" placeholder="Chercher une expression djeun ou sa traduction française (ex. relou, ghost, seum…)" autocomplete="off" style="width:100%;" />
+      <div style="padding:10px 18px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <input id="djeun-search" class="lex-search-input" type="search" placeholder="Chercher une expression djeun ou sa traduction française (ex. relou, ghost, seum…)" autocomplete="off" style="flex:1;min-width:200px;" />
+        <div id="djeun-sort-bar" class="djeun-sort-bar hidden" role="group" aria-label="Tri du lexique">
+          <button type="button" class="fig-filter-btn active" data-djeun-sort="alpha">A → Z</button>
+          <button type="button" class="fig-filter-btn" data-djeun-sort="cat">Par catégorie</button>
+        </div>
       </div>
 
-      <div class="figures-body">
+      <div class="fig-body">
         <div class="fig-method-box">
           <strong>Comprendre &amp; traduire le parler djeun :</strong> distinguez le style <em>ado naturel</em> (oral courant), les emprunts <em>urbains / anglais</em> (Gen Z) et les termes <em>familiers ou vulgaires</em> à proscrire dans un cadre professionnel ou scolaire.
         </div>
