@@ -3,7 +3,9 @@
 **Version :** `v0.9.11` · **Date de version :** `2026-12-31`  
 **Auteur :** Philippe BAQUÉ - philippe@baque.fr
 
-Application de bureau (**Rust + Tauri 2**, disponible sur **macOS** — Dock & barre des menus —, **Windows** — zone de notification — et **Linux** — **Debian, Ubuntu, Zorin OS** en `.deb` et `.AppImage` —), accompagnée d'une **version Web Docker (BYOK)** et d'une **extension Chrome / Vivaldi (Manifest V3)** pour corriger l'orthographe, la grammaire, la conjugaison, la ponctuation et la typographie française, proposer des reformulations ciblées et faire redécouvrir des **mots oubliés de la langue française**.
+Application de bureau (**Rust + Tauri 2**, disponible sur **macOS** — Dock & barre des menus —, **Windows** — zone de notification — et **Linux** — **Debian, Ubuntu, Zorin OS** en `.deb` et `.AppImage` —), version **Android (`.apk`)**, **version Web en ligne sans installation** ([`https://philippebaque.github.io/Plume/`](https://philippebaque.github.io/Plume/)), **version Web Docker (BYOK)** et **extension Chrome / Vivaldi (Manifest V3)** pour corriger l'orthographe, la grammaire, la conjugaison, la ponctuation et la typographie française, proposer des reformulations ciblées (y compris en **Parler djeun**) et faire redécouvrir des **mots oubliés de la langue française**.
+
+> **Essayer ou utiliser sans rien installer :** ouvrez simplement [**`https://philippebaque.github.io/Plume/`**](https://philippebaque.github.io/Plume/) depuis n'importe quel navigateur (ordinateur, tablette ou smartphone) ! Vos clés API éventuelles restent stockées uniquement dans votre navigateur (`localStorage`).
 
 ## But de l'application
 
@@ -61,13 +63,14 @@ Les instructions reproduisent fidèlement trois pratiques dédiées à une relec
   > « Ne touche pas aux balises/commandes, corrige uniquement le texte visible. »
 - **Vérification de style / lourdeurs**
   > « Signale les répétitions, les phrases trop longues ou les tournures passives sans réécrire le texte, et propose des alternatives entre parenthèses. »
-- **Reformulations multiples (6 tons)** : **Plus clair** (coché par défaut pour une réponse rapide), **Plus précis**, **Plus formel**, **Professionnel**, **Familier** et **Plus technique** (activables à la demande).
+- **Reformulations multiples (7 tons)** : **Plus clair** (coché par défaut pour une réponse rapide), **Plus précis**, **Plus formel**, **Professionnel**, **Familier**, **Plus technique** et **Parler djeun** (3 degrés : naturel/ado, argotique/urbain, TikTok/Gen Z — activables à la demande).
 - **Outils de langue (boutons colorés sous les modes dans l'app desktop)** : pop-up dédié pour saisir un mot/verbe (ou utiliser la sélection courante) et consulter :
   - **Dictionnaire** : définition structurée (nature, genre, phonétique API, sens numérotés avec registres et exemples, expressions, remarque d'usage) et liens cliquables vers les **sources** (*Larousse*, *Le Robert*, *CNRTL / TLFi*, *Wiktionnaire*, *Académie française*),
   - **Conjugaison complète** dans tous les temps français, avec explication de l'usage de chaque temps (et un guide **Usage des temps** disponible hors-ligne),
   - **Synonymes** et **Antonymes** (avec registre, nuance et exemple),
   - **Étymologie** (uniquement détaillée lorsqu'elle est pertinente pour le sens ou l'orthographe, avec famille de mots cliquable),
   - **Mot oublié** : fiche quotidienne lisible en 15 secondes structurée en **6 blocs** (*L'accroche* avec audio `fr-FR` et badge d'usage, *Au lieu de dire… / Dites…*, *La nuance en une phrase*, *3 contextes prêts à copier*, *Le défi du jour* avec série/carnet, et accordéon *Pour les curieux*).
+  - **Parler djeun** : guide hors-ligne pour comprendre et traduire le parler djeun vers le français, avec filtre par catégorie (**Courant / Ado**, **Urbain / Argot**, **TikTok / Gen Z**, **Vulgaire / À éviter**), bouton **Tout le lexique** (tri par catégorie ou alphabétique), recherche instantanée, nuances de contexte et liens vers des sources spécialisées (*Aidodarons*, *Dramalibre*, *Orthodidacte*, *Dictionnaire de la Zone*, *Projet Voltaire*, *France Culture*).
 - **Typographie française locale (hors-ligne)** : passe déterministe instantanée (`crates/plume-core/src/typography.rs`) qui insère les espaces insécables (`U+202F` avant `; ! ?`, `U+00A0` avant `:`), convertit les guillemets droits en `« … »`, et corrige les espaces manquantes après virgule sans jamais toucher au code, aux balises HTML, aux commandes LaTeX ni aux URL.
 
 ## Raccourcis clavier
@@ -181,9 +184,10 @@ L'extension (`apps/extension/`) est compatible avec **Google Chrome**, **Vivaldi
 - **Utilisation** : sélectionnez du texte sur n'importe quelle page (ou dans un champ texte / `textarea` / `contenteditable`) et utilisez la pastille flottante **Plume**, le clic droit ou `Alt+Shift+P / Y / R`.
 - **4 modes de connexion** (dans **Options**) : *Automatique*, *Application desktop (`127.0.0.1`)*, *Serveur **Plume Web (Docker, BYOK)** (avec permission demandée uniquement pour l'origine choisie)* ou *API directes* (`Gemini → Groq → LanguageTool → Mistral AI`, ordre personnalisable).
 
-### 5. Déployer la version Web avec Docker (BYOK — clé par utilisateur)
+### 5. Utiliser la version Web sans installation (GitHub Pages) ou avec Docker (BYOK)
 
-La version Web repose sur le serveur Rust stateless **`plume-web`** (aucune clé ni aucun texte n'est stocké, partagé ou journalisé côté serveur). Chaque visiteur saisit **ses propres clés API** dans **Réglages**, conservées uniquement dans le **`localStorage` de son navigateur** (avec bouton *« Effacer mes clés »*). Sans clé, la **Typo locale**, la **Conjugaison hors-ligne** et **LanguageTool** (gratuit) restent immédiatement utilisables.
+- **Sans aucune installation (recommandé pour tester ou utiliser depuis n'importe quel navigateur) :** rendez-vous directement sur [**`https://philippebaque.github.io/Plume/`**](https://philippebaque.github.io/Plume/). Vos clés API éventuelles (Gemini, Groq, Mistral AI) restent stockées uniquement dans le `localStorage` de votre navigateur, et **LanguageTool** (gratuit), la **Typo locale**, la **Conjugaison hors-ligne**, le guide **Figures de style** et **Parler djeun** fonctionnent immédiatement.
+- **Auto-hébergement Docker (BYOK — clé par utilisateur) :** la version Web repose sur le serveur Rust stateless **`plume-web`** (aucune clé ni aucun texte n'est stocké, partagé ou journalisé côté serveur). Chaque visiteur saisit **ses propres clés API** dans **Réglages**, conservées uniquement dans le **`localStorage` de son navigateur** (avec bouton *« Effacer mes clés »*). Sans clé, la **Typo locale**, la **Conjugaison hors-ligne** et **LanguageTool** (gratuit) restent immédiatement utilisables.
 BYOK: Bring Your Own Key
 
 ```bash
@@ -229,7 +233,7 @@ Plume combine **deux familles de moteurs complémentaires** qui n'ont ni les mê
 | **Accords complexes & sens de la phrase** | Oui (compréhension du contexte et des homophones) | Partiel (selon règles codées) | Non |
 | **Style & lourdeurs** | Oui (reformulations, répétitions, voix passive) | Partiel (règles fixes de lourdeur/répétition) | Non |
 | **Figures de style (14 procédés)** | Oui (repérage sémantique + effet visé) | Non | Non |
-| **Reformuler (6 tons)** | Oui | Non | Non |
+| **Reformuler (7 tons dont Parler djeun)** | Oui | Non | Non |
 | **Outils de langue & Mot oublié** | Oui | Non | Non |
 | **Fonctionnement hors-ligne / coût** | Cloud (clé API, quota/latence) | Grammalecte 100 % local (Python), LT cloud gratuit (~20 Ko) ou auto-hébergé | **100 % intégré** (zéro réseau, zéro installation) |
 
