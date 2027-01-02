@@ -570,10 +570,19 @@ async fn replace_selection_with_text(app: AppHandle, text: String) -> Result<(),
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
+        #[cfg(target_os = "macos")]
+        let _ = app.hide();
+
+        #[cfg(not(target_os = "macos"))]
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.hide();
         }
-        return selection::simulate_paste().await;
+
+        if let Err(err) = selection::simulate_paste().await {
+            tray::show_main_window(&app);
+            return Err(err);
+        }
+        return Ok(());
     }
 
     #[cfg(any(target_os = "android", target_os = "ios"))]

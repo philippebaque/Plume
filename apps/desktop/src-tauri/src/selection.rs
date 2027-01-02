@@ -41,7 +41,11 @@ pub async fn simulate_copy() -> Result<(), String> {
 
 /// Simule le collage (`Cmd+V` sur macOS, `Ctrl+V` sur Windows/Linux) après masquage de Plume.
 pub async fn simulate_paste() -> Result<(), String> {
-    tokio::time::sleep(Duration::from_millis(160)).await;
+    #[cfg(target_os = "macos")]
+    let delay_ms = 260;
+    #[cfg(not(target_os = "macos"))]
+    let delay_ms = 160;
+    tokio::time::sleep(Duration::from_millis(delay_ms)).await;
 
     #[cfg(target_os = "macos")]
     {
@@ -55,7 +59,7 @@ pub async fn simulate_paste() -> Result<(), String> {
             .map_err(|e| format!("Impossible de lancer osascript : {e}"))?;
         if !status.success() {
             return Err(
-                "Impossible de coller automatiquement. Le texte corrigé est copié dans le presse-papiers."
+                "Le texte corrigé est copié dans le presse-papiers. Pour le collage automatique, autorisez Plume dans Réglages Système → Confidentialité et sécurité → Accessibilité (et Automatisation → System Events), ou collez avec Cmd+V."
                     .to_string(),
             );
         }

@@ -13,6 +13,9 @@ pub const MENU_CHECK_UPDATES: &str = "check_updates";
 pub const MENU_QUIT: &str = "quit";
 
 pub fn show_main_window(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
+
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
