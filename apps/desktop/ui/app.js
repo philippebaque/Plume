@@ -5047,11 +5047,28 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     });
   }
 
+  function initLexiconScrollHint() {
+    const bar = document.getElementById("lexicon-bar");
+    const hint = document.getElementById("lexicon-scroll-hint");
+    if (!bar || !hint) return;
+    const syncHint = () => {
+      const canScrollRight = bar.scrollWidth - bar.clientWidth - bar.scrollLeft > 8;
+      hint.classList.toggle("is-hidden", !canScrollRight);
+    };
+    hint.addEventListener("click", () => {
+      bar.scrollBy({ left: 160, behavior: "smooth" });
+    });
+    bar.addEventListener("scroll", syncHint, { passive: true });
+    window.addEventListener("resize", syncHint);
+    syncHint();
+  }
+
   // Init thème & réglages
   const savedTheme = localStorage.getItem("plume-theme");
   if (savedTheme === "dark" || (!savedTheme && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
     document.documentElement.dataset.theme = "dark";
   }
+  initLexiconScrollHint();
   updateInputStats();
   loadSettings().finally(consumePendingServiceAction);
 })();

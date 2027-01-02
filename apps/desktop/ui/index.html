@@ -91,7 +91,8 @@
     </header>
 
     <!-- Barre d'outils de langue (déplacée sous Correction stricte / Style & lourdeurs / Reformuler) -->
-    <nav class="lexicon-bar" aria-label="Outils de langue et d’orthographe">
+    <div class="lexicon-bar-wrap">
+      <nav id="lexicon-bar" class="lexicon-bar" aria-label="Outils de langue et d’orthographe">
       <button id="rail-dictionary" class="lex-rail-btn lex-color-dictionary" type="button" data-lexicon="dictionary" title="Consulter la définition d’un mot (style Larousse / Le Robert) avec sources">
         <span class="lex-rail-dot" aria-hidden="true"></span>
         <span>Dictionnaire</span>
@@ -125,7 +126,9 @@
         <span class="lex-rail-dot" aria-hidden="true"></span>
         <span>Parler djeun</span>
       </button>
-    </nav>
+      </nav>
+      <button id="lexicon-scroll-hint" class="lexicon-scroll-hint" type="button" aria-label="Faire défiler les outils vers la droite" title="Voir les autres outils">›</button>
+    </div>
 
     <!-- Bandeau de mise à jour disponible -->
     <div id="update-banner" class="update-banner hidden" role="status">
