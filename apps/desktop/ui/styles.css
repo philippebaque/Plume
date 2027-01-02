@@ -1857,6 +1857,30 @@ body.is-web-mode #shortcut-hint {
   padding: 2px 9px;
 }
 
+.dict-pos-badge-interactive {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: filter 130ms ease, box-shadow 130ms ease, transform 100ms ease;
+}
+
+.dict-pos-badge-interactive:hover {
+  filter: brightness(0.96);
+  box-shadow: var(--shadow-sm);
+}
+
+.dict-pos-badge-interactive:active {
+  transform: translateY(0.5px);
+}
+
+.dict-pos-info {
+  font-style: normal;
+  font-weight: 700;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
 [data-theme="dark"] .dict-pos-badge {
   color: #8AB8F0;
   background: #1B293B;
@@ -3649,11 +3673,16 @@ body.is-web-mode #shortcut-hint {
 
   .lexicon-modal,
   .forgotten-modal,
-  .figures-modal {
+  .figures-modal,
+  .transitivity-modal {
     width: 100%;
     max-width: 100%;
     max-height: 90vh;
     border-radius: var(--radius-sm);
+  }
+
+  .transitivity-grid {
+    grid-template-columns: 1fr;
   }
 
   .app-footer {
@@ -4055,4 +4084,88 @@ body.is-web-mode #shortcut-hint {
   display: inline-flex;
   gap: 5px;
   align-items: center;
+}
+
+/* Pop-up Grammaire : Verbes transitifs & accord participe passé */
+.modal-backdrop-elevated {
+  z-index: 55;
+}
+
+.transitivity-modal {
+  width: min(760px, 100%);
+  max-height: min(88vh, 820px);
+}
+
+.transitivity-body {
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.transitivity-intro {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.transitivity-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.transitivity-card {
+  background: var(--paper-subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}
+
+.transitivity-card h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.transitivity-card h4 {
+  margin: 10px 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #26548A;
+}
+
+[data-theme="dark"] .transitivity-card h4 {
+  color: #8AB8F0;
+}
+
+.transitivity-card p {
+  margin: 0 0 6px;
+}
+
+.transitivity-card ul,
+.transitivity-card ol {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.transitivity-rule-box {
+  background: var(--paper-card);
+  border-color: #C5DAF2;
+}
+
+[data-theme="dark"] .transitivity-rule-box {
+  border-color: #2E4663;
+}
+
+.transitivity-method {
+  background: var(--ok-soft);
+  border-color: rgba(31, 110, 78, 0.28);
 }

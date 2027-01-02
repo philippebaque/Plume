@@ -1,4 +1,4 @@
-const CACHE_NAME = 'plume-pwa-v0.9.11-nf';
+const CACHE_NAME = 'plume-pwa-v1.0.0-nf';
 const ASSETS = [
   './',
   './index.html',

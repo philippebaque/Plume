@@ -289,7 +289,7 @@
 
     <!-- Pied de page discret : version, date, auteur et clés API manquantes -->
     <footer class="app-footer">
-      <span id="footer-version">Plume v0.9.11 · 2026-12-31</span>
+      <span id="footer-version">Plume v1.0.0 · 2026-12-31</span>
       <span class="footer-sep" aria-hidden="true">·</span>
       <span id="footer-author">Philippe BAQUÉ - philippe@baque.fr · © 2026</span>
       <span id="footer-missing-keys" class="footer-keys-wrap hidden" aria-live="polite"></span>
@@ -518,7 +518,7 @@
 
           <div class="update-box">
             <div class="update-box-row">
-              <span id="settings-update-status" class="field-hint">Version actuelle : v0.9.11 (2026-12-31)</span>
+              <span id="settings-update-status" class="field-hint">Version actuelle : v1.0.0 (2026-12-31)</span>
               <button id="btn-settings-check-update" type="button" class="secondary-btn compact-btn">Vérifier</button>
             </div>
           </div>
@@ -578,9 +578,9 @@
         </section>
 
         <section class="help-section">
-          <h3>Ordre de priorité personnalisable &amp; moteur forcé (v0.9.11)</h3>
+          <h3>Ordre de priorité personnalisable &amp; moteur forcé (v1.0.0)</h3>
           <p>
-            Puisque Mistral AI est devenu payant, <strong>Plume v0.9.11</strong> utilise par défaut la chaîne gratuite-d’abord
+            Puisque Mistral AI est devenu payant, <strong>Plume v1.0.0</strong> utilise par défaut la chaîne gratuite-d’abord
             <strong>Gemini → Groq → LanguageTool → Grammalecte → Mistral AI</strong>. Tout moteur sans clé API (ou non applicable au mode demandé)
             est sauté automatiquement. Vous pouvez <strong>réordonner librement les 5 moteurs</strong> dans
             <em>Réglages</em> avec les flèches <strong>↑ / ↓</strong> ou les préréglages (<em>Gratuit d’abord</em>, <em>Local d’abord</em>, <em>Meilleur en FR</em>, <em>Règles d’abord</em>) : votre ordre est
@@ -724,7 +724,7 @@
         <section class="help-section about-card">
           <div class="about-row">
             <strong>Version</strong>
-            <span id="about-version">v0.9.11</span>
+            <span id="about-version">v1.0.0</span>
           </div>
           <div class="about-row">
             <strong>Date de version</strong>
@@ -941,6 +941,89 @@
         <button id="nb-tab-reflex" type="button" class="notebook-tab" role="tab" aria-selected="false">Fiches réflexes (15)</button>
       </div>
       <div id="notebook-body" class="notebook-body"></div>
+    </section>
+  </div>
+
+  <!-- Pop-up Grammaire : Verbes transitifs / intransitifs & accord avec avoir -->
+  <div id="transitivity-backdrop" class="modal-backdrop centered modal-backdrop-elevated hidden" aria-hidden="true">
+    <section class="lexicon-modal transitivity-modal" role="dialog" aria-modal="true" aria-labelledby="transitivity-title">
+      <div class="lexicon-head">
+        <div class="lexicon-title-row">
+          <h2 id="transitivity-title">Verbes transitifs &amp; intransitifs</h2>
+          <span class="meta-pill">Grammaire · Accord avec avoir</span>
+        </div>
+        <button id="btn-close-transitivity" class="icon-btn" type="button" aria-label="Fermer l’explication">✕</button>
+      </div>
+      <div class="transitivity-body">
+        <p class="transitivity-intro">
+          En grammaire française, un <strong>verbe transitif</strong> est un verbe qui se construit avec un complément d’objet (<strong>COD</strong> ou <strong>COI</strong>) pour avoir un sens complet : l’action « transite » du sujet vers un objet.
+        </p>
+
+        <div class="transitivity-grid">
+          <article class="transitivity-card">
+            <h3>1. Verbe transitif direct (VTD)</h3>
+            <p>Se construit avec un <strong>Complément d’Objet Direct (COD)</strong>, sans préposition. Il répond aux questions <em>« qui ? »</em> ou <em>« quoi ? »</em> après le verbe.</p>
+            <ul>
+              <li><em>Elle lit <strong>un livre</strong>.</em> (Elle lit <strong>quoi ?</strong> → un livre)</li>
+              <li><em>Il appelle <strong>sa sœur</strong>.</em> (Il appelle <strong>qui ?</strong> → sa sœur)</li>
+            </ul>
+          </article>
+
+          <article class="transitivity-card">
+            <h3>2. Verbe transitif indirect (VTI)</h3>
+            <p>Se construit avec un <strong>Complément d’Objet Indirect (COI)</strong>, introduit par une préposition (<em>à, de, sur, contre</em>…). Il répond à <em>« à qui ? », « à quoi ? », « de qui ? », « de quoi ? »</em>…</p>
+            <ul>
+              <li><em>Il parle <strong>à son voisin</strong>.</em> (Il parle <strong>à qui ?</strong> → à son voisin)</li>
+              <li><em>Nous profitions <strong>de la vue</strong>.</em> (Nous profitions <strong>de quoi ?</strong> → de la vue)</li>
+            </ul>
+          </article>
+        </div>
+
+        <article class="transitivity-card">
+          <h3>Cas particuliers &amp; verbe intransitif</h3>
+          <ul>
+            <li><strong>Verbes doublement transitifs (bitransitifs) :</strong> acceptent à la fois un COD et un COI/COS. Ex. : <em>Elle donne <strong>un conseil</strong> (COD) <strong>à son ami</strong> (COS).</em></li>
+            <li><strong>Verbes à emploi variable :</strong> changent de statut selon le contexte :
+              <em>manger</em> est transitif dans <em>« Je mange une pomme »</em>, intransitif dans <em>« Je mange »</em> ;
+              <em>sortir</em> est intransitif dans <em>« Je sors »</em>, transitif direct dans <em>« Je sors le chien »</em>.
+            </li>
+            <li><strong>À l’inverse — le verbe intransitif :</strong> ne peut pas avoir de complément d’objet (<em>dormir, venir, naître, mourir, tomber</em>). Il se suffit à lui-même : <em>« Le soleil brille. »</em></li>
+          </ul>
+        </article>
+
+        <article class="transitivity-card transitivity-rule-box">
+          <h3>Accord du participe passé avec l’auxiliaire « avoir »</h3>
+          <p>Avec l’auxiliaire <strong>avoir</strong>, l’accord du participe passé repose entièrement sur la <strong>présence et la position du COD</strong> :</p>
+
+          <h4>1. Verbes transitifs directs (avec COD)</h4>
+          <p>Le participe passé s’accorde en genre et en nombre avec le COD <strong>uniquement s’il est placé avant le verbe</strong> :</p>
+          <ul>
+            <li><strong>COD après le verbe (ou absent) → pas d’accord :</strong>
+              <em>Ils ont acheté une maison.</em> (COD après) · <em>Elle a mangé vite.</em> (pas de COD)</li>
+            <li><strong>COD placé avant le verbe → accord :</strong>
+              <em>La maison <strong>qu’</strong>ils ont acheté<strong>e</strong>.</em> (« qu’ » reprend <em>la maison</em>, fém. sing.) ·
+              <em>Ces livres, je <strong>les</strong> ai lu<strong>s</strong>.</em> ·
+              <em><strong>Quelle fleur</strong> as-tu cueilli<strong>e</strong> ?</em></li>
+          </ul>
+
+          <h4>2. Verbes transitifs indirects (avec COI)</h4>
+          <p>Le participe passé <strong>ne s’accorde jamais</strong>, même si le COI est placé avant le verbe : la préposition (<em>à, de, sur…</em>) bloque l’accord.</p>
+          <ul>
+            <li><em>Elle a parlé <strong>à ses sœurs</strong>.</em> (COI après → invariable)</li>
+            <li><em>Les personnes <strong>auxquelles</strong> j’ai parlé.</em> (COI avant → toujours invariable)</li>
+            <li><em>Nous <strong>lui</strong> avons téléphoné.</em> (« lui » = à lui/elle, COI → invariable)</li>
+            <li><em>Les difficultés <strong>auxquelles</strong> ils ont pensé.</em> (et pronominal : <em>Les difficultés dont je me suis souvenu…</em>)</li>
+          </ul>
+        </article>
+
+        <article class="transitivity-card transitivity-method">
+          <h3>Méthode rapide pour éviter les erreurs</h3>
+          <ol>
+            <li>Posez la question <strong>« quoi ? »</strong> ou <strong>« qui ? »</strong> après le verbe : si la réponse est <strong>avant</strong> le verbe → c’est un COD antéposé, <strong>accordez</strong> ; si elle est <strong>après</strong> → <strong>n’accordez pas</strong>.</li>
+            <li>Si vous devez utiliser une préposition (<strong>« à qui ? », « de quoi ? »</strong>…) → c’est un COI, <strong>n’accordez jamais</strong>.</li>
+          </ol>
+        </article>
+      </div>
     </section>
   </div>
 

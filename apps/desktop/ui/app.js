@@ -5,7 +5,7 @@
 
   const APP_FALLBACK_INFO = {
     name: "Plume",
-    version: "0.9.11",
+    version: "1.0.0",
     release_date: "2026-12-31",
     author: "Philippe BAQUÉ - philippe@baque.fr",
     repository_url: "https://github.com/philippebaque/Plume",
@@ -3045,6 +3045,12 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       }
       const headword = d.headword || resp.word;
       const posLabel = [d.part_of_speech, d.gender].filter(Boolean).join(" · ");
+      const hasTransitivity = /\b(?:in)?transitif|bitransitif/i.test(posLabel);
+      const posBadgeHtml = posLabel
+        ? hasTransitivity
+          ? `<button type="button" class="dict-pos-badge dict-pos-badge-interactive" data-open-transitivity="1" title="Cliquer pour comprendre les verbes transitifs (VTD / VTI) et l’accord du participe passé avec avoir">${escLex(posLabel)} <span class="dict-pos-info" aria-hidden="true">ⓘ</span></button>`
+          : `<span class="dict-pos-badge">${escLex(posLabel)}</span>`
+        : "";
       const enc = encodeURIComponent(String(headword).trim().toLowerCase());
       const fallbackSources = [
         { name: "Larousse", note: "Dictionnaire de français", url: `https://www.larousse.fr/dictionnaires/francais/${enc}` },
@@ -3060,7 +3066,7 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
           <header class="dict-head">
             <h3 class="dict-headword">${escLex(headword)}</h3>
             ${d.pronunciation ? `<span class="dict-phonetic">${escLex(d.pronunciation)}</span>` : ""}
-            ${posLabel ? `<span class="dict-pos-badge">${escLex(posLabel)}</span>` : ""}
+            ${posBadgeHtml}
           </header>
           ${resp.summary ? `<p class="item-reason" style="margin:0;font-size:12.5px;">${escLex(resp.summary)}</p>` : ""}
           <ol class="dict-senses">
@@ -3122,6 +3128,9 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
       `;
 
       bindDictUrls();
+      lexEl.result.querySelectorAll("[data-open-transitivity]").forEach((btn) => {
+        btn.addEventListener("click", openTransitivity);
+      });
       syncLexEmptyState();
       return;
     }
@@ -5076,6 +5085,33 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
     window.addEventListener("resize", syncHint);
     syncHint();
   }
+
+  const transitivityBackdrop = document.getElementById("transitivity-backdrop");
+  const transitivityCloseBtn = document.getElementById("btn-close-transitivity");
+
+  function openTransitivity() {
+    if (!transitivityBackdrop) return;
+    transitivityBackdrop.classList.remove("hidden");
+    transitivityBackdrop.setAttribute("aria-hidden", "false");
+  }
+
+  function closeTransitivity() {
+    if (!transitivityBackdrop) return;
+    transitivityBackdrop.classList.add("hidden");
+    transitivityBackdrop.setAttribute("aria-hidden", "true");
+  }
+
+  if (transitivityCloseBtn) transitivityCloseBtn.addEventListener("click", closeTransitivity);
+  if (transitivityBackdrop) {
+    transitivityBackdrop.addEventListener("click", (e) => {
+      if (e.target === transitivityBackdrop) closeTransitivity();
+    });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && transitivityBackdrop && !transitivityBackdrop.classList.contains("hidden")) {
+      closeTransitivity();
+    }
+  });
 
   // Init thème & réglages
   const savedTheme = localStorage.getItem("plume-theme");
