@@ -147,7 +147,7 @@ cargo tauri dev     # Développement
 cargo tauri build   # Installateur natif (.dmg / .app sur macOS, .msi / .exe sur Windows)
 ```
 
-- **macOS** : l'application apparaît dans le **Dock** et reste accessible depuis la **barre des menus** (icône monochrome template). Cliquer sur l'icône du Dock rouvre la fenêtre principale si elle était masquée. Pour la capture et le remplacement automatique dans les autres apps, autorisez Plume dans *Réglages Système → Confidentialité et sécurité → Accessibilité*.
+- **macOS** : l'application apparaît dans le **Dock** et reste accessible depuis la **barre des menus** (icône monochrome template). Cliquer sur l'icône du Dock rouvre la fenêtre principale si elle était masquée. Pour la capture (`Cmd+C`) et le remplacement automatique (**Remplacer la sélection** / `Cmd+V` dans Mail, Notes, Safari…), autorisez Plume dans *Réglages Système → Confidentialité et sécurité → Accessibilité* et dans *Automatisation → System Events*.
 - **Windows** : l'application vit dans la **zone de notification** (system tray) avec menu contextuel complet.
 - **Linux (Debian 12/13, Ubuntu 22.04/24.04, Zorin OS 17/18 — x64)** :
   - **Paquet `.deb` (recommandé)** : `sudo apt install ./Plume_1.1.0_amd64.deb` (gère automatiquement `libwebkit2gtk-4.1-0`, `libgtk-3-0` et `libayatana-appindicator3-1`).
