@@ -21,9 +21,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Run plume-core & plume-web unit tests
         run: cargo test -p plume-core -p plume-web
-      - name: Validate Chrome extension manifest & JS syntax
+      - name: Validate Chrome & Thunderbird extension manifests & JS syntax
         run: |
           python3 -m json.tool apps/extension/manifest.json > /dev/null
+          python3 -m json.tool apps/thunderbird/manifest.json > /dev/null
           python3 -m json.tool apps/desktop/src-tauri/tauri.conf.json > /dev/null
           node --check apps/desktop/ui/app.js
           node --check apps/extension/prompts.js
@@ -31,12 +32,23 @@ jobs:
           node --check apps/extension/content.js
           node --check apps/extension/popup.js
           node --check apps/extension/options.js
-      - name: Package Chrome extension archive
-        run: cd apps/extension && zip -r ../../plume-chrome-extension.zip .
+          node --check apps/thunderbird/prompts.js
+          node --check apps/thunderbird/background.js
+          node --check apps/thunderbird/compose_script.js
+          node --check apps/thunderbird/compose_popup.js
+          node --check apps/thunderbird/options.js
+      - name: Package Chrome & Thunderbird extensions
+        run: |
+          (cd apps/extension && zip -r ../../plume-chrome-extension.zip .)
+          (cd apps/thunderbird && zip -r ../../plume-thunderbird-extension.xpi .)
       - uses: actions/upload-artifact@v4
         with:
           name: plume-chrome-extension
           path: plume-chrome-extension.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plume-thunderbird-extension
+          path: plume-thunderbird-extension.xpi
 
   build-desktop:
     name: Build Tauri (${{ matrix.os }})
@@ -203,7 +215,7 @@ jobs:
         run: |
           VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')
           TAG="v${VERSION}"
-          mapfile -t ASSETS < <(find release-assets -type f \( -name "*.dmg" -o -name "*.msi" -o -name "*.exe" -o -name "*.deb" -o -name "*.AppImage" -o -name "*.apk" -o -name "*.zip" \) | sort)
+          mapfile -t ASSETS < <(find release-assets -type f \( -name "*.dmg" -o -name "*.msi" -o -name "*.exe" -o -name "*.deb" -o -name "*.AppImage" -o -name "*.apk" -o -name "*.zip" -o -name "*.xpi" \) | sort)
           if [ "${#ASSETS[@]}" -eq 0 ]; then
             echo "Aucun asset trouvé à publier !"
             exit 1
@@ -218,6 +230,7 @@ jobs:
             "- **Linux (Debian 12/13, Ubuntu 22.04/24.04, Zorin OS 17/18 — x64)** : paquet \`.deb\` (recommandé : \`sudo apt install ./Plume_*.deb\`) ou \`.AppImage\` portable" \
             "- **Android (APK)** : fichier \`Plume_*_android.apk\` (autorisez l'installation d'applications inconnues)" \
             "- **Chrome / Vivaldi** : archive \`plume-chrome-extension.zip\` (à décompresser et charger dans \`chrome://extensions\` ou \`vivaldi://extensions\`)" \
+            "- **Thunderbird** : extension \`plume-thunderbird-extension.xpi\` (Outils → Modules complémentaires → Installer depuis un fichier)" \
             "- **Web (Docker BYOK)** : \`docker compose up -d --build\` (voir README)" \
             "" \
             "Auteur : Philippe BAQUÉ - philippe@baque.fr")

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Plume — Configuration &amp; Aide Thunderbird</title>
+  <style>
+    :root {
+      --bg: #f6f3ed;
+      --card: #ffffff;
+      --subtle: #efeae1;
+      --ink: #1c2229;
+      --ink-soft: #4f555c;
+      --ink-muted: #77726a;
+      --line: #e3dcd0;
+      --accent: #c44d34;
+      --accent-hover: #ae3f28;
+      --ok: #1f6e4e;
+      --err: #a63a24;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    main {
+      max-width: 780px;
+      margin: 24px auto;
+      padding: 0 16px 36px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    h1 { margin: 0; font-size: 21px; }
+    .sub { margin: 2px 0 0; font-size: 13px; color: var(--ink-muted); }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--ink-soft);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .hidden { display: none !important; }
+    section.card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      margin-bottom: 14px;
+    }
+    section.card h2 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 12px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    input[type="text"],
+    input[type="password"],
+    input[type="number"],
+    input[type="url"],
+    select {
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      font: inherit;
+      background: var(--card);
+      color: var(--ink);
+    }
+    .hint {
+      font-weight: 400;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+    .order-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 8px 0 10px;
+    }
+    .order-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      background: var(--subtle);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+    }
+    .order-controls { display: flex; gap: 4px; }
+    .btn {
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--subtle);
+      color: var(--ink);
+      padding: 6px 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary {
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      padding: 9px 16px;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .status { font-size: 13px; font-weight: 600; }
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--err); }
+    .help-block h3 { margin: 14px 0 6px; font-size: 14px; color: var(--accent); }
+    .help-block ul, .help-block ol { margin: 4px 0 10px; padding-left: 20px; }
+    .help-block li { margin-bottom: 4px; }
+    code { background: var(--subtle); padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand">
+        <img src="icons/icon48.png" alt="Plume" width="36" height="36" />
+        <div>
+          <h1>Plume pour Thunderbird</h1>
+          <p class="sub">Version 1.1.0 · Philippe BAQUÉ — philippe@baque.fr</p>
+        </div>
+      </div>
+    </header>
+
+    <div class="tabs" role="tablist">
+      <button id="tab-btn-config" class="tab-btn active" type="button">⚙ Configuration &amp; Clés API</button>
+      <button id="tab-btn-help" class="tab-btn" type="button">? Aide Thunderbird</button>
+    </div>
+
+    <!-- Panneau Configuration -->
+    <div id="panel-config">
+      <section class="card">
+        <h2>Mode de connexion</h2>
+        <label class="field">
+          Source d’analyse
+          <select id="provider-mode">
+            <option value="auto">Automatique (Pont local 127.0.0.1 → Plume Web → API directes)</option>
+            <option value="bridge">Pont local uniquement (application desktop Plume)</option>
+            <option value="web">Serveur Plume Web (Docker BYOK)</option>
+            <option value="direct">API directes uniquement (Gemini → Groq → LanguageTool → Mistral AI)</option>
+          </select>
+        </label>
+        <div class="actions">
+          <label class="field" style="flex:1;min-width:160px;">
+            Port du pont local desktop
+            <input id="bridge-port" type="number" min="1024" max="65535" value="47831" />
+          </label>
+          <button id="btn-test-bridge" class="btn" type="button">Tester le pont</button>
+        </div>
+        <div class="actions">
+          <label class="field" style="flex:1;min-width:240px;">
+            URL du serveur Plume Web (optionnel)
+            <input id="web-server-url" type="url" placeholder="https://plume.exemple.fr" />
+          </label>
+          <button id="btn-test-web" class="btn" type="button">Tester Plume Web</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Ordre de priorité des moteurs (mode direct)</h2>
+        <div id="provider-order-list" class="order-list"></div>
+        <span class="hint">En mode Dictionnaire / Conjugaison / Synonymes / Antonymes et Reformulation, LanguageTool est automatiquement ignoré.</span>
+      </section>
+
+      <section class="card">
+        <h2>Clés API (stockées uniquement dans Thunderbird)</h2>
+        <label class="field">
+          Clé API Google Gemini (gratuit sur Google AI Studio)
+          <input id="gemini-key" type="password" placeholder="AIza..." autocomplete="off" />
+        </label>
+        <label class="field">
+          Modèle Gemini
+          <select id="gemini-model">
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (rapide, recommandé)</option>
+            <option value="gemini-3.6-flash">gemini-3.6-flash (équilibré)</option>
+            <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+          </select>
+        </label>
+        <label class="field">
+          Clé API Groq (gratuit sur console.groq.com)
+          <input id="groq-key" type="password" placeholder="gsk_..." autocomplete="off" />
+        </label>
+        <label class="field">
+          Modèle Groq
+          <select id="groq-model">
+            <option value="openai/gpt-oss-120b">openai/gpt-oss-120b</option>
+            <option value="openai/gpt-oss-20b">openai/gpt-oss-20b</option>
+            <option value="llama-3.3-70b-versatile">llama-3.3-70b-versatile</option>
+          </select>
+        </label>
+        <label class="field">
+          Clé API Mistral AI (payant, très bon en français)
+          <input id="mistral-key" type="password" placeholder="sk-..." autocomplete="off" />
+        </label>
+        <label class="field">
+          Modèle Mistral AI
+          <select id="mistral-model">
+            <option value="mistral-small-latest">mistral-small-latest</option>
+            <option value="mistral-medium-latest">mistral-medium-latest</option>
+            <option value="mistral-large-latest">mistral-large-latest</option>
+          </select>
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;font-weight:600;margin-top:6px;">
+          <input id="lt-enabled" type="checkbox" checked /> Activer LanguageTool (gratuit, sans clé pour Correction &amp; Style)
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;font-weight:600;margin-top:6px;">
+          <input id="preserve-markup" type="checkbox" checked /> Préserver le balisage HTML/Markdown/URL dans les mails
+        </label>
+      </section>
+
+      <div class="actions">
+        <button id="btn-save" class="btn btn-primary" type="button">Enregistrer la configuration</button>
+        <span id="save-status" class="status"></span>
+      </div>
+    </div>
+
+    <!-- Panneau Aide Thunderbird -->
+    <div id="panel-help" class="hidden">
+      <section class="card help-block">
+        <h2>Guide d’utilisation de Plume dans Thunderbird</h2>
+
+        <h3>1. Installer l’extension (`.xpi`) dans Thunderbird</h3>
+        <ol>
+          <li>Téléchargez le fichier <code>plume-thunderbird-extension.xpi</code> depuis la dernière release GitHub.</li>
+          <li>Dans Thunderbird, ouvrez <strong>Outils → Modules complémentaires et thèmes</strong> (ou le menu <code>≡</code> → <em>Modules complémentaires</em>).</li>
+          <li>Cliquez sur l’icône roue dentée <code>⚙</code> en haut à droite → <strong>Installer un module depuis un fichier…</strong></li>
+          <li>Sélectionnez <code>plume-thunderbird-extension.xpi</code> puis validez <strong>Ajouter</strong>.</li>
+        </ol>
+
+        <h3>2. Corriger ou reformuler un e-mail en rédaction</h3>
+        <ul>
+          <li><strong>Bouton Plume :</strong> dans la fenêtre de rédaction d’un message, cliquez sur l’icône <strong>Plume</strong> dans la barre d’outils. Elle lit automatiquement votre <strong>sélection</strong> (ou tout votre brouillon en ignorant les citations <code>&gt;</code> et votre signature).</li>
+          <li><strong>Menu contextuel :</strong> sélectionnez une phrase ou un mot dans votre mail → <strong>Clic droit → Plume — Correction stricte / Style &amp; lourdeurs / Reformuler / Dictionnaire / Conjugaison / Synonymes / Antonymes</strong>.</li>
+          <li><strong>Remplacer dans le mail :</strong> une fois la correction ou la reformulation affichée (7 tons dont <strong>Parler djeun</strong>), cliquez sur <strong>Remplacer dans le mail</strong> pour mettre à jour votre brouillon sans casser les citations ni votre signature.</li>
+          <li><strong>Typo locale :</strong> disponible sans connexion ni clé API pour insérer instantanément les espaces insécables et guillemets français.</li>
+        </ul>
+
+        <h3>3. Utiliser Dictionnaire, Conjugaison, Synonymes et Antonymes</h3>
+        <ul>
+          <li>Ouvrez l’onglet <strong>Dico &amp; Langue</strong> dans le pop-up Plume (depuis la fenêtre de rédaction ou la barre principale de Thunderbird).</li>
+          <li>Choisissez <strong>Dictionnaire</strong>, <strong>Conjugaison</strong>, <strong>Synonymes</strong> ou <strong>Antonymes</strong>, saisissez un mot (ou sélectionnez-le dans le mail avant d’ouvrir Plume) et cliquez sur <strong>Chercher</strong>.</li>
+          <li>Les entrées du dictionnaire incluent des liens directs vers <em>Larousse</em>, <em>Le Robert</em>, <em>CNRTL</em>, <em>Wiktionnaire</em> et l’<em>Académie française</em>.</li>
+        </ul>
+
+        <h3>4. Configurer vos clés API (ou utiliser l’app desktop Plume)</h3>
+        <ul>
+          <li><strong>Sans rien installer à côté :</strong> créez une clé gratuite sur <strong>Google AI Studio</strong> (Gemini) ou <strong>Groq</strong> et collez-la dans l’onglet <strong>Configuration &amp; Clés API</strong>.</li>
+          <li><strong>Avec l’application desktop Plume ouverte :</strong> en mode <em>Automatique</em>, Thunderbird se connecte au pont local (<code>127.0.0.1:47831</code>) et profite aussi de <strong>Grammalecte</strong> et de l’<strong>Orthographe locale</strong> hors-ligne.</li>
+          <li><strong>Sans clé API :</strong> <em>LanguageTool</em> (correction/style) et la <em>Typo locale</em> fonctionnent immédiatement.</li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <script src="options.js"></script>
+</body>
+</html>

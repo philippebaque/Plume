@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Plume — Thunderbird</title>
+  <link rel="stylesheet" href="compose_popup.css" />
+</head>
+<body>
+  <header class="head">
+    <div class="brand">
+      <img src="icons/icon32.png" alt="" width="22" height="22" />
+      <div>
+        <div class="brand-title">Plume</div>
+        <div class="brand-sub">Thunderbird · Correction &amp; Langue</div>
+      </div>
+    </div>
+    <div class="head-actions">
+      <button id="btn-help" class="icon-btn" type="button" title="Aide Thunderbird">?</button>
+      <button id="btn-options" class="icon-btn" type="button" title="Configuration &amp; clés API">⚙ Config</button>
+    </div>
+  </header>
+
+  <nav class="main-tabs" role="tablist">
+    <button id="tab-analyze" class="main-tab active" type="button" role="tab" aria-selected="true">Corriger / Reformuler</button>
+    <button id="tab-lexicon" class="main-tab" type="button" role="tab" aria-selected="false">Dico &amp; Langue</button>
+  </nav>
+
+  <!-- Onglet 1 : Correction / Style / Reformulation -->
+  <section id="panel-analyze" class="panel">
+    <div class="mode-row">
+      <button class="mode-btn active" type="button" data-mode="strict">Correction stricte</button>
+      <button class="mode-btn" type="button" data-mode="style_check">Style &amp; lourdeurs</button>
+      <button class="mode-btn" type="button" data-mode="reformulate">Reformuler</button>
+    </div>
+
+    <div id="tones-row" class="tones-row hidden">
+      <label><input type="checkbox" name="tone" value="clear" checked /> Plus clair</label>
+      <label><input type="checkbox" name="tone" value="precise" /> Plus précis</label>
+      <label><input type="checkbox" name="tone" value="formal" /> Plus formel</label>
+      <label><input type="checkbox" name="tone" value="professional" /> Professionnel</label>
+      <label><input type="checkbox" name="tone" value="familiar" /> Familier</label>
+      <label><input type="checkbox" name="tone" value="djeun" /> Parler djeun</label>
+      <label><input type="checkbox" name="tone" value="technical" /> Plus technique</label>
+    </div>
+
+    <div class="compose-toolbar">
+      <span id="compose-source-hint" class="hint-text">Texte à analyser :</span>
+      <button id="btn-reload-compose" class="ghost-btn" type="button" title="Relire la sélection ou le brouillon Thunderbird">↻ Lire le mail</button>
+    </div>
+
+    <textarea id="input-text" rows="5" placeholder="Saisissez un texte ou ouvrez Plume depuis une fenêtre de rédaction Thunderbird…"></textarea>
+
+    <div class="action-row">
+      <button id="btn-typo" class="secondary-btn" type="button" title="Typographie française hors-ligne (sans API)">Typo locale</button>
+      <button id="btn-run" class="primary-btn" type="button">Corriger</button>
+    </div>
+
+    <div id="analyze-error" class="banner-error hidden"></div>
+
+    <div id="analyze-result-wrap" class="result-wrap hidden">
+      <div class="result-head">
+        <span id="analyze-provider" class="provider-pill"></span>
+        <div class="result-actions">
+          <button id="btn-copy-result" class="ghost-btn" type="button">Copier</button>
+          <button id="btn-apply-compose" class="primary-btn compact" type="button">Remplacer dans le mail</button>
+        </div>
+      </div>
+      <div id="analyze-output" class="output-box"></div>
+      <ul id="analyze-changes" class="changes-list"></ul>
+      <div id="analyze-reformulations" class="reforms-list"></div>
+    </div>
+  </section>
+
+  <!-- Onglet 2 : Dictionnaire, Conjugaison, Synonymes, Antonymes -->
+  <section id="panel-lexicon" class="panel hidden">
+    <div class="lex-tabs">
+      <button class="lex-tab active" type="button" data-kind="dictionary">Dictionnaire</button>
+      <button class="lex-tab" type="button" data-kind="conjugation">Conjugaison</button>
+      <button class="lex-tab" type="button" data-kind="synonyms">Synonymes</button>
+      <button class="lex-tab" type="button" data-kind="antonyms">Antonymes</button>
+    </div>
+
+    <form id="lex-form" class="lex-search">
+      <input id="lex-word" type="text" placeholder="Mot ou verbe (ex. recouvrir, pérenne…)" autocomplete="off" />
+      <button id="btn-lex-search" class="primary-btn" type="submit">Chercher</button>
+    </form>
+
+    <div id="lex-error" class="banner-error hidden"></div>
+    <div id="lex-output" class="lex-output">
+      <p class="empty-hint">Saisissez un mot ou sélectionnez-le dans votre mail avant d’ouvrir Plume.</p>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>Plume v1.1.0 · Philippe BAQUÉ</span>
+    <a id="link-config-footer" href="#">Clés API &amp; Aide</a>
+  </footer>
+
+  <script src="prompts.js"></script>
+  <script src="compose_popup.js"></script>
+</body>
+</html>
