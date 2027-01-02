@@ -3440,13 +3440,17 @@ body.is-web-mode #shortcut-hint {
   html,
   body {
     height: auto;
+    max-width: 100%;
+    overflow-x: clip;
     overflow-y: auto;
   }
 
   .app-shell {
+    width: 100%;
+    max-width: 100%;
     height: auto;
     min-height: 100dvh;
-    overflow: visible;
+    overflow-x: clip;
     padding-top: max(6px, env(safe-area-inset-top, 0px));
     padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
     padding-left: max(12px, env(safe-area-inset-left, 0px));
@@ -3456,7 +3460,9 @@ body.is-web-mode #shortcut-hint {
   .topbar {
     flex-wrap: wrap;
     gap: 8px;
-    padding: 8px 12px;
+    padding: 8px 10px;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .shortcut-badge {
@@ -3483,15 +3489,18 @@ body.is-web-mode #shortcut-hint {
     display: flex;
     align-items: center;
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
   }
   .lexicon-bar {
     width: 100%;
+    min-width: 0;
     flex-wrap: nowrap;
     justify-content: flex-start;
     overflow-x: auto;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
-    padding: 6px 34px 6px 12px;
+    padding: 6px 32px;
     gap: 6px;
   }
   .lexicon-bar::-webkit-scrollbar {
@@ -3519,6 +3528,13 @@ body.is-web-mode #shortcut-hint {
     transition: opacity 160ms ease;
     z-index: 2;
   }
+  .lexicon-scroll-hint-left {
+    left: 0;
+    right: auto;
+    justify-content: flex-start;
+    padding: 0 0 0 6px;
+    background: linear-gradient(270deg, transparent 0%, var(--paper-bg) 45%);
+  }
   .lexicon-scroll-hint.is-hidden {
     opacity: 0;
     pointer-events: none;
@@ -3531,20 +3547,26 @@ body.is-web-mode #shortcut-hint {
   }
 
   .options-bar {
-    padding: 6px 12px;
+    padding: 6px 10px;
     gap: 6px;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .workspace {
     flex: none;
     grid-template-columns: 1fr;
     gap: 10px;
-    padding: 8px 12px;
+    padding: 8px 4px;
+    min-width: 0;
+    max-width: 100%;
     overflow: visible;
   }
 
   .pane {
     overflow: visible;
+    min-width: 0;
+    max-width: 100%;
     min-height: auto;
   }
 
@@ -3552,6 +3574,26 @@ body.is-web-mode #shortcut-hint {
     flex-wrap: wrap;
     gap: 6px;
     padding: 8px 10px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .tabs {
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: 4px;
+  }
+
+  .tab-btn {
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+
+  .result-header-right {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    flex-shrink: 1;
+    width: 100%;
   }
 
   textarea#input-text,

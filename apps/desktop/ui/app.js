@@ -5049,15 +5049,29 @@ Dans le fichier \`README.md\`, la commande \`cargo test -p plume-core\` doit êt
 
   function initLexiconScrollHint() {
     const bar = document.getElementById("lexicon-bar");
-    const hint = document.getElementById("lexicon-scroll-hint");
-    if (!bar || !hint) return;
+    const leftHint = document.getElementById("lexicon-scroll-hint-left");
+    const rightHint = document.getElementById("lexicon-scroll-hint");
+    if (!bar || (!leftHint && !rightHint)) return;
     const syncHint = () => {
-      const canScrollRight = bar.scrollWidth - bar.clientWidth - bar.scrollLeft > 8;
-      hint.classList.toggle("is-hidden", !canScrollRight);
+      if (leftHint) {
+        const canScrollLeft = bar.scrollLeft > 8;
+        leftHint.classList.toggle("is-hidden", !canScrollLeft);
+      }
+      if (rightHint) {
+        const canScrollRight = bar.scrollWidth - bar.clientWidth - bar.scrollLeft > 8;
+        rightHint.classList.toggle("is-hidden", !canScrollRight);
+      }
     };
-    hint.addEventListener("click", () => {
-      bar.scrollBy({ left: 160, behavior: "smooth" });
-    });
+    if (leftHint) {
+      leftHint.addEventListener("click", () => {
+        bar.scrollBy({ left: -160, behavior: "smooth" });
+      });
+    }
+    if (rightHint) {
+      rightHint.addEventListener("click", () => {
+        bar.scrollBy({ left: 160, behavior: "smooth" });
+      });
+    }
     bar.addEventListener("scroll", syncHint, { passive: true });
     window.addEventListener("resize", syncHint);
     syncHint();
